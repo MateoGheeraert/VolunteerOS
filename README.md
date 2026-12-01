@@ -25,4 +25,6 @@ pnpm db:migrate
 pnpm dev                                 # Nest on :4000, Next.js on http://localhost:3000
 ```
 
+Before pushing: `pnpm check`. Rules a review checks: [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
 Details: [backend/README.md](backend/README.md) (structure, migrations, tests, CI) and [frontend/README.md](frontend/README.md) (BFF, typed client, theme, i18n).

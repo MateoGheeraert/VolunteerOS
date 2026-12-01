@@ -24,6 +24,10 @@
               "@/api/generated/client/*"
             ],
             "message": "Only src/server may call the API. Elsewhere import types from @/api/generated/types.gen or schemas from @/api/generated/zod.gen, and data through src/server/<feature>/queries or actions."
+          },
+          {
+            "group": ["@/components/ui/sheet"],
+            "message": "Records open in a Dialog (@/components/ui/dialog), never in a side sheet. Only the mobile sidebar is a sheet."
           }
         ]
       }

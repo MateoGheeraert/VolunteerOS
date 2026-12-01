@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { toNodeHandler } from 'better-auth/node';
 import { AUTH, type Auth } from './auth/auth.js';
+import { setupApiDocs } from './common/api-docs.js';
 import { internalSecretMiddleware } from './common/internal-secret.middleware.js';
 import { ENV, type Env } from './config/env.js';
 
@@ -17,6 +18,14 @@ export function configureApp(app: NestExpressApplication): void {
   app.setGlobalPrefix('api');
   app.set('trust proxy', 'loopback, uniquelocal');
 
+  // Outside production: the API reference, which a browser opens without the secret.
+  if (env.NODE_ENV !== 'production') {
+    setupApiDocs(app.getHttpAdapter().getInstance(), {
+      document: createOpenApiDocument(app),
+      authDocument: () => auth.api.generateOpenAPISchema(),
+    });
+  }
+
   // 1. Only the Next.js server (which knows the secret) gets past this point.
   app.use(internalSecretMiddleware(env.INTERNAL_API_SECRET));
 
@@ -28,12 +37,6 @@ export function configureApp(app: NestExpressApplication): void {
 
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableShutdownHooks();
-
-  if (env.NODE_ENV !== 'production') {
-    SwaggerModule.setup('api/docs', app, createOpenApiDocument(app), {
-      jsonDocumentUrl: 'api/openapi.json',
-    });
-  }
 }
 
 /** The OpenAPI document, generated from the controllers and their Zod schemas. */

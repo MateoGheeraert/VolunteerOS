@@ -5,6 +5,8 @@ import { createAuth } from './auth.js';
 export const auth = createAuth({
   db: drizzle.mock(),
   env: {
+    NODE_ENV: 'development',
+    PORT: 4000,
     APP_URL: 'http://localhost:3000',
     BETTER_AUTH_SECRET: 'cli-only-secret-cli-only-secret-00',
   },

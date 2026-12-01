@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware } from 'better-auth/api';
-import { organization } from 'better-auth/plugins';
+import { openAPI, organization } from 'better-auth/plugins';
 import { asc, eq } from 'drizzle-orm';
 import type { Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
@@ -25,7 +25,7 @@ const ONE_HOUR_IN_SECONDS = 60 * 60;
 
 export interface AuthDependencies {
   db: Database;
-  env: Pick<Env, 'APP_URL' | 'BETTER_AUTH_SECRET'>;
+  env: Pick<Env, 'APP_URL' | 'BETTER_AUTH_SECRET' | 'NODE_ENV' | 'PORT'>;
   email: Pick<EmailService, 'send'>;
 }
 
@@ -40,7 +40,13 @@ export function createAuth({ db, env, email }: AuthDependencies) {
     baseURL: env.APP_URL,
     basePath: '/api/auth',
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [env.APP_URL],
+    trustedOrigins: [
+      env.APP_URL,
+      // The API reference (common/api-docs.ts) calls the auth endpoints from Nest's own origin.
+      ...(env.NODE_ENV === 'development' ? [`http://localhost:${env.PORT}`] : []),
+    ],
+    // The openAPI plugin is only called from our own code, for the API reference.
+    disabledPaths: ['/open-api/generate-schema', '/reference'],
     database: drizzleAdapter(db, { provider: 'pg', schema }),
     emailAndPassword: {
       enabled: true,
@@ -107,6 +113,7 @@ export function createAuth({ db, env, email }: AuthDependencies) {
       }),
     },
     plugins: [
+      openAPI({ disableDefaultReference: true }),
       organization({
         invitationExpiresIn: SEVEN_DAYS_IN_SECONDS,
         cancelPendingInvitationsOnReInvite: true,

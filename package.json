@@ -8,7 +8,10 @@
   "scripts": {
     "build": "pnpm -r build",
     "dev": "pnpm -r --parallel dev",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && pnpm check:generated",
+    "check:generated": "pnpm --filter @volunteeros/backend check:generated",
     "test": "pnpm -r test",
+    "test:unit": "pnpm --filter @volunteeros/backend test:unit && pnpm --filter @volunteeros/frontend test",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "format": "prettier --write .",
