@@ -21,6 +21,7 @@ const SCALAR = {
 interface AuthDocument {
   components: object;
   servers: { url: string }[];
+  paths: Record<string, object>;
 }
 
 export interface ApiDocsOptions {
@@ -41,8 +42,13 @@ export function setupApiDocs(server: Express, { document, authDocument }: ApiDoc
     res.json(withInternalSecret(document));
   });
   server.get(AUTH_DOCUMENT_PATH, async (_req, res) => {
-    // Better Auth names the public origin (Next.js) as its server; from here it is this origin.
-    res.json({ ...withInternalSecret(await authDocument()), servers: [{ url: '/api/auth' }] });
+    const generated = await authDocument();
+    res.json({
+      ...withInternalSecret(generated),
+      // Better Auth names the public origin (Next.js) as its server; from here it is this origin.
+      servers: [{ url: '/api/auth' }],
+      paths: withoutOperationSecurity(generated.paths),
+    });
   });
 }
 
@@ -63,6 +69,24 @@ function withInternalSecret<T extends { components?: object }>(document: T) {
     },
     security: [{ internalSecret: [] }],
   };
+}
+
+/**
+ * Better Auth gives every operation its own `security`, which would win over the document's: Scalar
+ * would then leave out the internal secret.
+ */
+function withoutOperationSecurity(paths: Record<string, object>) {
+  return Object.fromEntries(
+    Object.entries(paths).map(([path, operations]) => [
+      path,
+      Object.fromEntries(
+        Object.entries(operations).map(([method, operation]: [string, object]) => [
+          method,
+          { ...operation, security: undefined },
+        ]),
+      ),
+    ]),
+  );
 }
 
 function sendReference(res: Response): void {

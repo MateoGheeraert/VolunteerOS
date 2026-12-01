@@ -3,7 +3,10 @@ import type { NextFunction, Request, Response } from 'express';
 
 export const INTERNAL_SECRET_HEADER = 'x-internal-secret';
 
-/** Paths that the hosting platform probes directly, without the secret. */
+/**
+ * Paths that the hosting platform probes directly, without the secret. Outside production the API
+ * reference (api-docs.ts) is open too: its routes come before this middleware.
+ */
 const EXEMPT_PATHS = new Set(['/api/health']);
 
 const digest = (value: string) => createHash('sha256').update(value).digest();

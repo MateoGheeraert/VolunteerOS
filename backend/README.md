@@ -60,7 +60,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-The API listens on http://127.0.0.1:4000. Every request needs the `x-internal-secret` header (only `GET /api/health` is exempt), so for manual testing:
+The API listens on http://127.0.0.1:4000. Every request needs the `x-internal-secret` header (only `GET /api/health` and, outside production, the [API reference](#api-reference) are exempt), so for manual testing:
 
 ```bash
 curl -H "x-internal-secret: <INTERNAL_API_SECRET>" http://127.0.0.1:4000/api/events
@@ -185,7 +185,7 @@ Next.js server ──► internal-secret middleware ─┬─► /api/auth/*  Be
                                                                    └─► controller → service → repository
 ```
 
-1. **Internal secret** ([internal-secret.middleware.ts](src/common/internal-secret.middleware.ts)): rejects any request without the `x-internal-secret` header (403). It's an extra layer on top of the private network, not a replacement for auth.
+1. **Internal secret** ([internal-secret.middleware.ts](src/common/internal-secret.middleware.ts)): rejects any request without the `x-internal-secret` header (403). Outside production, the API reference is served before it. It's an extra layer on top of the private network, not a replacement for auth.
 2. **Better Auth** owns `/api/auth/*`: sign-up, sign-in, sessions, organizations, invitations. Its endpoints are documented in the [Better Auth docs](https://www.better-auth.com/docs/plugins/organization), not in our OpenAPI.
 3. **AuthGuard** ([auth.guard.ts](src/auth/auth.guard.ts)) is global: every route needs a session unless it's marked `@Public()`.
 4. **OrgGuard** ([org.guard.ts](src/authz/org.guard.ts)) runs on `@OrgScoped()` controllers. It takes the session's active organization, checks the user is a member of it, and puts `{ userId, organizationId, role, actor }` on the request (`@CurrentOrg()`). `actor` is who the [activity log](#activity-log) records.

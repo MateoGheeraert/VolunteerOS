@@ -23,6 +23,16 @@ describe('the API reference', () => {
     },
   );
 
+  it.each(['/api/openapi.json', '/api/docs/auth.json'])(
+    'asks for the internal secret on every operation of %s',
+    async (path) => {
+      const { body } = await open(path);
+      expect(body.security).toEqual([{ internalSecret: [] }]);
+      const operations = Object.values<object>(body.paths).flatMap((item) => Object.values(item));
+      expect(operations.filter((operation) => operation.security)).toEqual([]);
+    },
+  );
+
   it('lets the page call nothing but this API', async () => {
     const res = await open('/api/docs');
     expect(res.headers['content-security-policy']).toContain("connect-src 'self'");
