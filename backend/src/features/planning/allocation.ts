@@ -1,5 +1,5 @@
 import type { PlanningRuleKind } from '../../db/schema/index.js';
-import { clockToMinutes } from './brussels-time.js';
+import { clockToMinutes } from '../../common/brussels-time.js';
 import { overlaps } from './planning-rules.js';
 
 /**

@@ -1,3 +1,5 @@
+import { requestPrompt } from '../shared/request-prompt.js';
+
 /**
  * The promotion-plan prompt. Bump the version on every change and run `pnpm ai:eval` before
  * merging; runs and usage rows record which version produced them.
@@ -30,3 +32,19 @@ Rules:
 - Follow what the organizer asks, as long as it fits these rules.
 - Write in the output language. Use informal Flemish Dutch (je/jij) for nl-BE. Never mention that you are an AI model.
 - Return fewer actions rather than weak ones.`;
+
+/**
+ * Added only when the organizer asked for something ("meer Instagram, geen drukwerk"): kept out of
+ * the base prompt so plans without it stay as they were.
+ */
+const REQUEST_RULES = `
+
+The organizer asked for something ([R] at the end of the context):
+- Cite R, next to the catalogue action or last year's task, for every action that is there because they asked for it.
+- Their request beats "Suggested before" for actions marked rejected: propose such an action again when they ask for it now, citing R. Never propose a rejected action they did not ask for, nor an accepted one.`;
+
+export const promotionPlanPrompt = requestPrompt(
+  PROMOTION_PLAN_PROMPT_VERSION,
+  PROMOTION_PLAN_SYSTEM,
+  REQUEST_RULES,
+);

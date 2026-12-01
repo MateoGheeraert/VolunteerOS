@@ -1,5 +1,6 @@
 import type { EventType } from '../../db/schema/index.js';
 import type { BudgetInsightPayload, Citation } from '../ai.types.js';
+import { formatEuro, normalizeText } from '../shared/text.js';
 import { BUDGET_CHECKLIST, checklistFor, type ChecklistItem } from './budget-checklist.js';
 import { budgetInsight, isVariable, type MathLine } from './budget-review.math.js';
 
@@ -57,10 +58,6 @@ export interface BudgetReviewContext {
   insight: BudgetInsightPayload;
 }
 
-const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
-/** "€ 782,30", "€ -420,00", with a plain space. */
-export const formatEuro = (cents: number) => euro.format(cents / 100).replace(/\s/g, ' ');
-
 /**
  * The run's prompt: the event, last edition's settled budget, the current budget, the tasks, the
  * checklist and the computed figures, as numbered records (E, P, P1, B1, T1, C1). The model cites
@@ -95,7 +92,7 @@ export function buildBudgetReviewContext(
     lines.push('Its budget lines, as settled:');
     // Same title is matched here; the model only has to match by meaning what is left.
     const currentByTitle = new Map(
-      input.currentLines.map((line, index) => [normalize(line.title), `B${index + 1}`]),
+      input.currentLines.map((line, index) => [normalizeText(line.title), `B${index + 1}`]),
     );
     previous.lines.forEach((line, index) => {
       const ref = `P${index + 1}`;
@@ -105,7 +102,7 @@ export function buildBudgetReviewContext(
         id: line.id,
         label: `${previous.name}: ${line.title}`,
       });
-      const match = currentByTitle.get(normalize(line.title));
+      const match = currentByTitle.get(normalizeText(line.title));
       const status =
         input.currentLines.length === 0
           ? ''
@@ -246,5 +243,3 @@ function describeInsight(insight: BudgetInsightPayload): string[] {
   }
   return out;
 }
-
-const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');

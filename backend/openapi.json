@@ -2345,217 +2345,6 @@
         "tags": ["ai"]
       }
     },
-    "/api/events/{eventId}/ai/task-suggestions": {
-      "post": {
-        "operationId": "AiEventController_requestTaskSuggestions",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiRun"
-                }
-              }
-            }
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/budget-review": {
-      "post": {
-        "operationId": "AiEventController_requestBudgetReview",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RequestBudgetReview"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AiRun"
-                }
-              }
-            }
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/task-drafts": {
-      "post": {
-        "operationId": "AiEventController_draftTasks",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DraftTasks"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDraft"
-                }
-              }
-            }
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/task-drafts/{runId}/tasks": {
-      "post": {
-        "operationId": "AiEventController_createDraftTasks",
-        "parameters": [
-          {
-            "name": "runId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateDraftTasks"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/suggestions/accept-tasks": {
-      "post": {
-        "operationId": "AiEventController_acceptTasks",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptTaskSuggestions"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/suggestions/accept-budget-lines": {
-      "post": {
-        "operationId": "AiEventController_acceptBudgetLines",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptBudgetLines"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
     "/api/events/{eventId}/ai/suggestions/{suggestionId}/accept-update": {
       "post": {
         "operationId": "AiEventController_acceptEventUpdate",
@@ -2782,6 +2571,217 @@
         "tags": ["ai"]
       }
     },
+    "/api/events/{eventId}/ai/task-suggestions": {
+      "post": {
+        "operationId": "TaskSuggestionsController_request",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRun"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/task-suggestions/accept": {
+      "post": {
+        "operationId": "TaskSuggestionsController_accept",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTaskSuggestions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/task-drafts": {
+      "post": {
+        "operationId": "TaskDraftsController_draft",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftTasks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDraft"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/task-drafts/{runId}/tasks": {
+      "post": {
+        "operationId": "TaskDraftsController_create",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDraftTasks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/budget-review": {
+      "post": {
+        "operationId": "BudgetReviewController_request",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskMila"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRun"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/budget-review/accept": {
+      "post": {
+        "operationId": "BudgetReviewController_accept",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptBudgetLines"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
     "/api/events/{eventId}/ai/promotion-plan": {
       "post": {
         "operationId": "PromotionPlanController_request",
@@ -2801,7 +2801,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RequestPromotionPlan"
+                "$ref": "#/components/schemas/AskMila"
               }
             }
           }
@@ -2853,9 +2853,9 @@
         "tags": ["ai"]
       }
     },
-    "/api/events/{eventId}/ai/planning/shift-suggestions": {
+    "/api/events/{eventId}/ai/shift-suggestions": {
       "post": {
-        "operationId": "PlanningAiController_requestShiftSuggestions",
+        "operationId": "ShiftSuggestionsController_request",
         "parameters": [
           {
             "name": "eventId",
@@ -2872,7 +2872,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RequestShiftSuggestions"
+                "$ref": "#/components/schemas/AskMila"
               }
             }
           }
@@ -2892,9 +2892,73 @@
         "tags": ["ai"]
       }
     },
-    "/api/events/{eventId}/ai/planning/allocation": {
+    "/api/events/{eventId}/ai/shift-suggestions/accept-teams": {
       "post": {
-        "operationId": "PlanningAiController_requestAllocation",
+        "operationId": "ShiftSuggestionsController_acceptTeams",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTeamSuggestions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/shift-suggestions/accept-changes": {
+      "post": {
+        "operationId": "ShiftSuggestionsController_acceptChanges",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptShiftChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/allocation": {
+      "post": {
+        "operationId": "AllocationController_request",
         "parameters": [
           {
             "name": "eventId",
@@ -2921,9 +2985,112 @@
         "tags": ["ai"]
       }
     },
-    "/api/events/{eventId}/ai/planning/rule-drafts": {
+    "/api/events/{eventId}/ai/allocation/accept-placements": {
       "post": {
-        "operationId": "PlanningAiController_draftRules",
+        "operationId": "AllocationController_acceptPlacements",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocationPlacements"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptPlacementsResult"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/allocation/discard-placements": {
+      "post": {
+        "operationId": "AllocationController_discardPlacements",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocationPlacements"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/allocation/accept-note-rules": {
+      "post": {
+        "operationId": "AllocationController_acceptNoteRules",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptNoteRules"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/events/{eventId}/ai/rule-drafts": {
+      "post": {
+        "operationId": "RuleDraftsController_draft",
         "parameters": [
           {
             "name": "eventId",
@@ -2960,9 +3127,9 @@
         "tags": ["ai"]
       }
     },
-    "/api/events/{eventId}/ai/planning/rule-drafts/{runId}/rules": {
+    "/api/events/{eventId}/ai/rule-drafts/{runId}/rules": {
       "post": {
-        "operationId": "PlanningAiController_createDraftRules",
+        "operationId": "RuleDraftsController_create",
         "parameters": [
           {
             "name": "runId",
@@ -2998,266 +3165,6 @@
           }
         },
         "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/planning/suggestions/accept-teams": {
-      "post": {
-        "operationId": "PlanningAiController_acceptTeams",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptTeamSuggestions"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/planning/suggestions/{suggestionId}/accept-shift-change": {
-      "post": {
-        "operationId": "PlanningAiController_acceptShiftChange",
-        "parameters": [
-          {
-            "name": "suggestionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptShiftChange"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/planning/suggestions/{suggestionId}/accept-rule": {
-      "post": {
-        "operationId": "PlanningAiController_acceptRule",
-        "parameters": [
-          {
-            "name": "suggestionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptRuleSuggestion"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/planning/suggestions/{suggestionId}/accept-placements": {
-      "post": {
-        "operationId": "PlanningAiController_acceptPlacements",
-        "parameters": [
-          {
-            "name": "suggestionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AllocationPlacements"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcceptPlacementsResult"
-                }
-              }
-            }
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/ai/planning/suggestions/{suggestionId}/discard-placements": {
-      "post": {
-        "operationId": "PlanningAiController_discardPlacements",
-        "parameters": [
-          {
-            "name": "suggestionId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AllocationPlacements"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["ai"]
-      }
-    },
-    "/api/events/{eventId}/overview": {
-      "get": {
-        "operationId": "OverviewController_get",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EventOverview"
-                }
-              }
-            }
-          }
-        },
-        "tags": ["overview"]
-      }
-    },
-    "/api/events/{eventId}/overview/hint-dismissals": {
-      "post": {
-        "operationId": "OverviewController_dismissHint",
-        "parameters": [
-          {
-            "name": "eventId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DismissMilaHint"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          }
-        },
-        "tags": ["overview"]
       }
     },
     "/api/events/{eventId}/promotion": {
@@ -3365,6 +3272,67 @@
           }
         },
         "tags": ["promotion"]
+      }
+    },
+    "/api/events/{eventId}/overview": {
+      "get": {
+        "operationId": "OverviewController_get",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOverview"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["overview"]
+      }
+    },
+    "/api/events/{eventId}/overview/hint-dismissals": {
+      "post": {
+        "operationId": "OverviewController_dismissHint",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissMilaHint"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["overview"]
       }
     }
   },
@@ -6554,6 +6522,19 @@
             "type": "string",
             "enum": ["queued", "running", "succeeded", "failed"]
           },
+          "failureReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["cap_reached", "unavailable", "failed"]
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -6566,7 +6547,15 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": ["id", "feature", "trigger", "status", "createdAt", "finishedAt"],
+        "required": [
+          "id",
+          "feature",
+          "trigger",
+          "status",
+          "failureReason",
+          "createdAt",
+          "finishedAt"
+        ],
         "additionalProperties": false
       },
       "AiSuggestion": {
@@ -8133,152 +8122,6 @@
         "required": ["applicationId", "missing", "reason"],
         "additionalProperties": false
       },
-      "RequestBudgetReview": {
-        "type": "object",
-        "properties": {
-          "instruction": {
-            "type": "string",
-            "maxLength": 500
-          }
-        }
-      },
-      "DraftTasks": {
-        "type": "object",
-        "properties": {
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4000
-          }
-        },
-        "required": ["text"]
-      },
-      "TaskDraft": {
-        "type": "object",
-        "properties": {
-          "runId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "tasks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DraftTask"
-            }
-          }
-        },
-        "required": ["runId", "tasks"],
-        "additionalProperties": false
-      },
-      "DraftTask": {
-        "type": "object",
-        "properties": {
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "nullable": true,
-            "type": "string"
-          },
-          "priority": {
-            "type": "string",
-            "enum": ["low", "medium", "high"]
-          },
-          "dueDate": {
-            "nullable": true,
-            "type": "string",
-            "format": "date",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-          },
-          "assigneeUserId": {
-            "nullable": true,
-            "type": "string"
-          },
-          "assigneeName": {
-            "nullable": true,
-            "type": "string"
-          },
-          "duplicateOf": {
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "description",
-          "priority",
-          "dueDate",
-          "assigneeUserId",
-          "assigneeName",
-          "duplicateOf"
-        ],
-        "additionalProperties": false
-      },
-      "CreateDraftTasks": {
-        "type": "object",
-        "properties": {
-          "tasks": {
-            "minItems": 1,
-            "maxItems": 30,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CreateTask"
-            }
-          }
-        },
-        "required": ["tasks"]
-      },
-      "AcceptTaskSuggestions": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "suggestionId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "task": {
-                  "$ref": "#/components/schemas/CreateTask"
-                }
-              },
-              "required": ["suggestionId", "task"]
-            }
-          }
-        },
-        "required": ["items"]
-      },
-      "AcceptBudgetLines": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "suggestionId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "entry": {
-                  "$ref": "#/components/schemas/CreateBudgetEntry"
-                }
-              },
-              "required": ["suggestionId", "entry"]
-            }
-          }
-        },
-        "required": ["items"]
-      },
       "AcceptEventUpdate": {
         "type": "object",
         "properties": {
@@ -8305,7 +8148,7 @@
         "properties": {
           "suggestionIds": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 500,
             "type": "array",
             "items": {
               "type": "string",
@@ -8421,7 +8264,119 @@
         "required": ["monthToDateCents", "capCents"],
         "additionalProperties": false
       },
-      "RequestPromotionPlan": {
+      "AcceptTaskSuggestions": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "suggestionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "task": {
+                  "$ref": "#/components/schemas/CreateTask"
+                }
+              },
+              "required": ["suggestionId", "task"]
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "DraftTasks": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": ["text"]
+      },
+      "TaskDraft": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftTask"
+            }
+          }
+        },
+        "required": ["runId", "tasks"],
+        "additionalProperties": false
+      },
+      "DraftTask": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["low", "medium", "high"]
+          },
+          "dueDate": {
+            "nullable": true,
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "assigneeUserId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "assigneeName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "duplicateOf": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "priority",
+          "dueDate",
+          "assigneeUserId",
+          "assigneeName",
+          "duplicateOf"
+        ],
+        "additionalProperties": false
+      },
+      "CreateDraftTasks": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateTask"
+            }
+          }
+        },
+        "required": ["tasks"]
+      },
+      "AskMila": {
         "type": "object",
         "properties": {
           "instruction": {
@@ -8430,12 +8385,37 @@
           }
         }
       },
+      "AcceptBudgetLines": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 15,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "suggestionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "entry": {
+                  "$ref": "#/components/schemas/CreateBudgetEntry"
+                }
+              },
+              "required": ["suggestionId", "entry"]
+            }
+          }
+        },
+        "required": ["items"]
+      },
       "AcceptPromoActions": {
         "type": "object",
         "properties": {
           "items": {
             "minItems": 1,
-            "maxItems": 20,
+            "maxItems": 10,
             "type": "array",
             "items": {
               "type": "object",
@@ -8458,14 +8438,156 @@
         },
         "required": ["items"]
       },
-      "RequestShiftSuggestions": {
+      "AcceptTeamSuggestions": {
         "type": "object",
         "properties": {
-          "instruction": {
-            "type": "string",
-            "maxLength": 500
+          "items": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "suggestionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "team": {
+                  "$ref": "#/components/schemas/CreateTeam"
+                },
+                "shifts": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "startsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "endsAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "capacity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 500
+                      }
+                    },
+                    "required": ["startsAt", "endsAt", "capacity"]
+                  }
+                }
+              },
+              "required": ["suggestionId", "team", "shifts"]
+            }
           }
-        }
+        },
+        "required": ["items"]
+      },
+      "AcceptShiftChanges": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "suggestionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 500
+                }
+              },
+              "required": ["suggestionId"]
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "AllocationPlacements": {
+        "type": "object",
+        "properties": {
+          "suggestionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "placements": {
+            "minItems": 1,
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "applicationId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "shiftId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": ["applicationId", "shiftId"]
+            }
+          }
+        },
+        "required": ["suggestionId", "placements"]
+      },
+      "AcceptPlacementsResult": {
+        "type": "object",
+        "properties": {
+          "placed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "skipped": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["placed", "skipped"],
+        "additionalProperties": false
+      },
+      "AcceptNoteRules": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "suggestionId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "rule": {
+                  "$ref": "#/components/schemas/CreatePlanningRule"
+                }
+              },
+              "required": ["suggestionId", "rule"]
+            }
+          }
+        },
+        "required": ["items"]
       },
       "DraftRules": {
         "type": "object",
@@ -8568,118 +8690,409 @@
         },
         "required": ["rules"]
       },
-      "AcceptTeamSuggestions": {
+      "PromotionState": {
         "type": "object",
         "properties": {
-          "items": {
-            "minItems": 1,
-            "maxItems": 10,
+          "audience": {
+            "$ref": "#/components/schemas/EventAudience"
+          },
+          "sizeBand": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["S", "M", "L"]
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "guard": {
+            "$ref": "#/components/schemas/PromotionGuard"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/PromotionBudget"
+          },
+          "tasks": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "suggestionId": {
+                "id": {
                   "type": "string",
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 },
-                "team": {
-                  "$ref": "#/components/schemas/CreateTeam"
+                "title": {
+                  "type": "string"
                 },
-                "shifts": {
-                  "maxItems": 20,
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "startsAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                      },
-                      "endsAt": {
-                        "type": "string",
-                        "format": "date-time",
-                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                      },
-                      "capacity": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 500
-                      }
-                    },
-                    "required": ["startsAt", "endsAt", "capacity"]
+                "status": {
+                  "type": "string",
+                  "enum": ["todo", "in_progress", "done"]
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["low", "medium", "high"]
+                },
+                "dueDate": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "assigneeName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "fromMila": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "status",
+                "priority",
+                "dueDate",
+                "assigneeName",
+                "fromMila"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "metric": {
+            "type": "object",
+            "properties": {
+              "suggested": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "accepted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["suggested", "accepted", "done"],
+            "additionalProperties": false
+          },
+          "mila": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "run": {
+                "nullable": true,
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PromotionPlanRun"
                   }
-                }
+                ]
               },
-              "required": ["suggestionId", "team", "shifts"]
-            }
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AiSuggestion"
+                }
+              }
+            },
+            "required": ["enabled", "run", "suggestions"],
+            "additionalProperties": false
           }
         },
-        "required": ["items"]
+        "required": ["audience", "sizeBand", "guard", "budget", "tasks", "metric", "mila"],
+        "additionalProperties": false
       },
-      "AcceptShiftChange": {
+      "EventAudience": {
         "type": "object",
         "properties": {
-          "capacity": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 500
-          }
-        }
-      },
-      "AcceptRuleSuggestion": {
-        "type": "object",
-        "properties": {
-          "rule": {
-            "$ref": "#/components/schemas/CreatePlanningRule"
-          }
-        },
-        "required": ["rule"]
-      },
-      "AllocationPlacements": {
-        "type": "object",
-        "properties": {
-          "placements": {
-            "minItems": 1,
-            "maxItems": 500,
+          "audiences": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "applicationId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "shiftId": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                }
-              },
-              "required": ["applicationId", "shiftId"]
+              "type": "string",
+              "enum": [
+                "children",
+                "teens",
+                "young_adults",
+                "students",
+                "young_families",
+                "families",
+                "adults",
+                "seniors",
+                "neighbours",
+                "associations",
+                "music_lovers",
+                "culture_lovers",
+                "sporty"
+              ]
             }
-          }
-        },
-        "required": ["placements"]
-      },
-      "AcceptPlacementsResult": {
-        "type": "object",
-        "properties": {
-          "placed": {
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ageMin": {
+            "nullable": true,
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "skipped": {
+          "ageMax": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "region": {
+            "nullable": true,
+            "type": "string"
+          },
+          "entryPriceCents": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pitch": {
+            "nullable": true,
+            "type": "string"
+          },
+          "promotionBudgetCents": {
+            "nullable": true,
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           }
         },
-        "required": ["placed", "skipped"],
+        "required": [
+          "audiences",
+          "description",
+          "ageMin",
+          "ageMax",
+          "region",
+          "entryPriceCents",
+          "pitch",
+          "promotionBudgetCents"
+        ],
         "additionalProperties": false
+      },
+      "PromotionGuard": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["ready", "blocked", "disabled"]
+          },
+          "blockedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["audience"]
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["pitch", "expectedAttendance"]
+            }
+          },
+          "lastMinute": {
+            "type": "boolean"
+          },
+          "daysLeft": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["state", "blockedBy", "missing", "lastMinute", "daysLeft"],
+        "additionalProperties": false
+      },
+      "PromotionBudget": {
+        "type": "object",
+        "properties": {
+          "budgetCents": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "spentCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "availableCents": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["budgetCents", "spentCents", "availableCents"],
+        "additionalProperties": false
+      },
+      "PromotionPlanRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "feature": {
+            "type": "string",
+            "enum": [
+              "task_suggestions",
+              "task_drafting",
+              "promotion_plan",
+              "shift_suggestions",
+              "rule_drafting",
+              "allocation",
+              "budget_review"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": ["on_demand", "event_created", "question_answered"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["queued", "running", "succeeded", "failed"]
+          },
+          "failureReason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["cap_reached", "unavailable", "failed"]
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "finishedAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "instruction": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "feature",
+          "trigger",
+          "status",
+          "failureReason",
+          "createdAt",
+          "finishedAt",
+          "instruction"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateEventAudience": {
+        "type": "object",
+        "properties": {
+          "audiences": {
+            "maxItems": 13,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "children",
+                "teens",
+                "young_adults",
+                "students",
+                "young_families",
+                "families",
+                "adults",
+                "seniors",
+                "neighbours",
+                "associations",
+                "music_lovers",
+                "culture_lovers",
+                "sporty"
+              ]
+            }
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 1000
+          },
+          "ageMin": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "ageMax": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "region": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 120
+          },
+          "entryPriceCents": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999
+          },
+          "pitch": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 2000
+          },
+          "promotionBudgetCents": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999
+          }
+        },
+        "required": [
+          "audiences",
+          "description",
+          "ageMin",
+          "ageMax",
+          "region",
+          "entryPriceCents",
+          "pitch",
+          "promotionBudgetCents"
+        ]
       },
       "EventOverview": {
         "type": "object",
@@ -9091,9 +9504,25 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "guard": {
+                "$ref": "#/components/schemas/PromotionGuard"
+              },
+              "budget": {
+                "$ref": "#/components/schemas/PromotionBudget"
               }
             },
-            "required": ["status", "open", "overdue", "done", "next", "hasPlan", "pendingActions"],
+            "required": [
+              "status",
+              "open",
+              "overdue",
+              "done",
+              "next",
+              "hasPlan",
+              "pendingActions",
+              "guard",
+              "budget"
+            ],
             "additionalProperties": false
           },
           "mila": {
@@ -9136,6 +9565,9 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "makingPromotionPlan": {
+                "type": "boolean"
+              },
               "statusSuggestion": {
                 "anyOf": [
                   {
@@ -9164,12 +9596,15 @@
                         "planning.review",
                         "planning.allocate",
                         "budget.setup",
-                        "budget.review"
+                        "budget.review",
+                        "promotion.setup",
+                        "promotion.audience",
+                        "promotion.review"
                       ]
                     },
                     "card": {
                       "type": "string",
-                      "enum": ["tasks", "planning", "budget"]
+                      "enum": ["tasks", "planning", "budget", "promotion"]
                     },
                     "fingerprint": {
                       "type": "string"
@@ -9193,6 +9628,7 @@
               "reviewingBudget",
               "pendingBudgetLines",
               "pendingBudgetLinesFromPreviousEdition",
+              "makingPromotionPlan",
               "statusSuggestion",
               "hints"
             ],
@@ -9225,7 +9661,10 @@
               "planning.review",
               "planning.allocate",
               "budget.setup",
-              "budget.review"
+              "budget.review",
+              "promotion.setup",
+              "promotion.audience",
+              "promotion.review"
             ]
           },
           "fingerprint": {
@@ -9235,348 +9674,6 @@
           }
         },
         "required": ["hintKey", "fingerprint"]
-      },
-      "PromotionState": {
-        "type": "object",
-        "properties": {
-          "audience": {
-            "$ref": "#/components/schemas/EventAudience"
-          },
-          "sizeBand": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": ["S", "M", "L"]
-              },
-              {
-                "type": "string",
-                "nullable": true,
-                "enum": [null]
-              }
-            ]
-          },
-          "guard": {
-            "type": "object",
-            "properties": {
-              "state": {
-                "type": "string",
-                "enum": ["ready", "blocked", "disabled"]
-              },
-              "blockedBy": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": ["audience"]
-                  },
-                  {
-                    "type": "string",
-                    "nullable": true,
-                    "enum": [null]
-                  }
-                ]
-              },
-              "missing": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": ["pitch", "expectedAttendance"]
-                }
-              },
-              "lastMinute": {
-                "type": "boolean"
-              },
-              "daysLeft": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": ["state", "blockedBy", "missing", "lastMinute", "daysLeft"],
-            "additionalProperties": false
-          },
-          "budget": {
-            "type": "object",
-            "properties": {
-              "budgetCents": {
-                "nullable": true,
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              "spentCents": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "availableCents": {
-                "nullable": true,
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": ["budgetCents", "spentCents", "availableCents"],
-            "additionalProperties": false
-          },
-          "tasks": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": ["todo", "in_progress", "done"]
-                },
-                "priority": {
-                  "type": "string",
-                  "enum": ["low", "medium", "high"]
-                },
-                "dueDate": {
-                  "nullable": true,
-                  "type": "string",
-                  "format": "date",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
-                },
-                "assigneeName": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "fromMila": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "id",
-                "title",
-                "status",
-                "priority",
-                "dueDate",
-                "assigneeName",
-                "fromMila"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "metric": {
-            "type": "object",
-            "properties": {
-              "suggested": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "accepted": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "done": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              }
-            },
-            "required": ["suggested", "accepted", "done"],
-            "additionalProperties": false
-          },
-          "mila": {
-            "nullable": true,
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "type": "boolean"
-              },
-              "run": {
-                "nullable": true,
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "type": "string",
-                    "enum": ["queued", "running", "succeeded", "failed"]
-                  },
-                  "createdAt": {
-                    "type": "string",
-                    "format": "date-time",
-                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                  },
-                  "instruction": {
-                    "nullable": true,
-                    "type": "string"
-                  }
-                },
-                "required": ["status", "createdAt", "instruction"],
-                "additionalProperties": false
-              },
-              "suggestions": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/AiSuggestion"
-                }
-              }
-            },
-            "required": ["enabled", "run", "suggestions"],
-            "additionalProperties": false
-          }
-        },
-        "required": ["audience", "sizeBand", "guard", "budget", "tasks", "metric", "mila"],
-        "additionalProperties": false
-      },
-      "EventAudience": {
-        "type": "object",
-        "properties": {
-          "audiences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "children",
-                "teens",
-                "young_adults",
-                "students",
-                "young_families",
-                "families",
-                "adults",
-                "seniors",
-                "neighbours",
-                "associations",
-                "music_lovers",
-                "culture_lovers",
-                "sporty"
-              ]
-            }
-          },
-          "description": {
-            "nullable": true,
-            "type": "string"
-          },
-          "ageMin": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "ageMax": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "region": {
-            "nullable": true,
-            "type": "string"
-          },
-          "entryPriceCents": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "pitch": {
-            "nullable": true,
-            "type": "string"
-          },
-          "promotionBudgetCents": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "audiences",
-          "description",
-          "ageMin",
-          "ageMax",
-          "region",
-          "entryPriceCents",
-          "pitch",
-          "promotionBudgetCents"
-        ],
-        "additionalProperties": false
-      },
-      "UpdateEventAudience": {
-        "type": "object",
-        "properties": {
-          "audiences": {
-            "maxItems": 13,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "children",
-                "teens",
-                "young_adults",
-                "students",
-                "young_families",
-                "families",
-                "adults",
-                "seniors",
-                "neighbours",
-                "associations",
-                "music_lovers",
-                "culture_lovers",
-                "sporty"
-              ]
-            }
-          },
-          "description": {
-            "nullable": true,
-            "type": "string",
-            "maxLength": 1000
-          },
-          "ageMin": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 120
-          },
-          "ageMax": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 120
-          },
-          "region": {
-            "nullable": true,
-            "type": "string",
-            "maxLength": 120
-          },
-          "entryPriceCents": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 999999999
-          },
-          "pitch": {
-            "nullable": true,
-            "type": "string",
-            "maxLength": 2000
-          },
-          "promotionBudgetCents": {
-            "nullable": true,
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 999999999
-          }
-        },
-        "required": [
-          "audiences",
-          "description",
-          "ageMin",
-          "ageMax",
-          "region",
-          "entryPriceCents",
-          "pitch",
-          "promotionBudgetCents"
-        ]
       }
     }
   }

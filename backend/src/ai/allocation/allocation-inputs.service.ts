@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import type { Database } from '../../db/database.js';
+import type { Database, DbExecutor } from '../../db/database.js';
 import type { EventRow } from '../../db/schema/index.js';
 import {
   eventClock,
@@ -9,7 +9,7 @@ import {
   type SolverShift,
   type SolverVolunteer,
 } from '../../features/planning/allocation.js';
-import { brusselsMinutes } from '../../features/planning/brussels-time.js';
+import { brusselsMinutes } from '../../common/brussels-time.js';
 import { PlanningRuleService } from '../../features/planning/planning-rule.service.js';
 import { PlanningRepository } from '../../features/planning/planning.repository.js';
 import { toSolverRule } from '../rule-drafts/rule-drafts.plan.js';
@@ -28,16 +28,19 @@ export class AllocationInputs {
     private readonly rules: PlanningRuleService,
   ) {}
 
-  async load(organizationId: string, current: EventRow): Promise<SolverInput> {
-    const [teams, shifts, applications, assignments, previousTeams] = await Promise.all([
-      this.planning.listTeams(current.id),
-      this.planning.listShifts(current.id),
-      this.planning.listApplications(current.id),
-      this.planning.listAssignments(current.id),
-      this.previousTeamsByVolunteer(current),
-    ]);
+  async load(
+    organizationId: string,
+    current: EventRow,
+    db: DbExecutor = this.db,
+  ): Promise<SolverInput> {
+    // One after the other: in a transaction they share its one connection.
+    const teams = await this.planning.listTeams(current.id, db);
+    const shifts = await this.planning.listShifts(current.id, db);
+    const applications = await this.planning.listApplications(current.id, db);
+    const assignments = await this.planning.listAssignments(current.id, db);
+    const previousTeams = await this.previousTeamsByVolunteer(current, db);
     const confirmed = await this.rules.rulesFor(
-      this.db,
+      db,
       organizationId,
       current.id,
       applications.map((a) => a.volunteerId),
@@ -80,16 +83,17 @@ export class AllocationInputs {
   }
 
   /** Volunteer → the teams they worked in at the previous edition. */
-  private async previousTeamsByVolunteer(current: EventRow): Promise<Map<string, string[]>> {
+  private async previousTeamsByVolunteer(
+    current: EventRow,
+    db: DbExecutor,
+  ): Promise<Map<string, string[]>> {
     const result = new Map<string, string[]>();
     if (!current.previousEditionId) return result;
     const previousId = current.previousEditionId;
-    const [teams, shifts, applications, assignments] = await Promise.all([
-      this.planning.listTeams(previousId),
-      this.planning.listShifts(previousId),
-      this.planning.listApplications(previousId),
-      this.planning.listAssignments(previousId),
-    ]);
+    const teams = await this.planning.listTeams(previousId, db);
+    const shifts = await this.planning.listShifts(previousId, db);
+    const applications = await this.planning.listApplications(previousId, db);
+    const assignments = await this.planning.listAssignments(previousId, db);
     const teamOfShift = new Map(
       shifts.map((s) => [s.id, teams.find((t) => t.id === s.teamId)?.name ?? '']),
     );

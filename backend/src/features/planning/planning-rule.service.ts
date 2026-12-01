@@ -17,7 +17,7 @@ import {
   type PlanningRuleSource,
 } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
-import { assertWritable } from './planning.mappers.js';
+import { assertWritable } from '../events/event-status.js';
 import { PlanningRepository } from './planning.repository.js';
 import type { CreatePlanningRuleInput, PlanningRuleDto } from './planning-rule.schemas.js';
 
@@ -97,7 +97,8 @@ export class PlanningRuleService {
 
   /**
    * Creates rules in the caller's transaction (accepting Mila's chips and cards). Both people
-   * must be on the event's list; an identical live rule is refused.
+   * must be on the event's list; an identical live rule is refused, or left as it is when the
+   * caller only wants the rules to exist (`skipExisting`).
    */
   async createInTransaction(
     tx: DbExecutor,
@@ -105,13 +106,17 @@ export class PlanningRuleService {
     event: EventRow,
     inputs: CreatePlanningRuleInput[],
     source: PlanningRuleSource,
+    { skipExisting = false }: { skipExisting?: boolean } = {},
   ): Promise<PlanningRuleRow[]> {
     assertWritable(event);
     await this.assertOnList(event, inputs);
     const created: PlanningRuleRow[] = [];
     for (const input of inputs) {
       const values = toValues(scope.organizationId, event.id, input);
-      if (await this.findDuplicate(tx, values)) throw new ConflictException(DUPLICATE);
+      if (await this.findDuplicate(tx, values)) {
+        if (skipExisting) continue;
+        throw new ConflictException(DUPLICATE);
+      }
       const [row] = await tx
         .insert(planningRule)
         .values({ ...values, source, createdByUserId: scope.userId })

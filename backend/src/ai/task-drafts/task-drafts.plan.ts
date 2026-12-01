@@ -1,4 +1,6 @@
-import type { TaskDraftOutput } from './task-drafts.schema.js';
+import { cleanRef } from '../shared/cites.js';
+import { normalizeText } from '../shared/text.js';
+import type { TaskDraftOutput } from './task-drafts.output-schema.js';
 
 /** One task as Mila understood it, for the organizer to check before it is created. */
 export interface DraftTask {
@@ -15,26 +17,24 @@ export interface DraftTask {
 /** More than this in one list is almost certainly not a task list. */
 export const MAX_DRAFT_TASKS = 30;
 
-const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
-
 /** Cleans up the model's output: real dates, known members, limits, no repeats. */
 export function planTaskDrafts(
   output: TaskDraftOutput,
   memberRefs: ReadonlyMap<string, string>,
   state: { existingTaskTitles: string[] },
 ): { tasks: DraftTask[] } {
-  const existing = new Map(state.existingTaskTitles.map((title) => [normalize(title), title]));
+  const existing = new Map(state.existingTaskTitles.map((title) => [normalizeText(title), title]));
   const seen = new Set<string>();
   const tasks: DraftTask[] = [];
 
   for (const item of output.tasks) {
     const title = item.title.trim().replace(/\s+/g, ' ').slice(0, 200);
-    const key = normalize(title);
+    const key = normalizeText(title);
     if (!title || seen.has(key)) continue;
     if (tasks.length >= MAX_DRAFT_TASKS) break;
     seen.add(key);
 
-    const assigneeUserId = (item.assigneeRef && memberRefs.get(item.assigneeRef)) ?? null;
+    const assigneeUserId = (item.assigneeRef && memberRefs.get(cleanRef(item.assigneeRef))) ?? null;
     const assigneeName = assigneeUserId ? null : item.assigneeName?.trim().slice(0, 200) || null;
     tasks.push({
       title,

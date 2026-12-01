@@ -6,12 +6,9 @@ import type { OrgContext } from '../../authz/org-context.js';
 import type { Database } from '../../db/database.js';
 import type { EventRow, ScheduleEntry } from '../../db/schema/index.js';
 import { EmailService } from '../../email/email.service.js';
+import { assertWritable } from '../events/event-status.js';
 import { scheduleNotice, type ScheduleNotice } from './planning-rules.js';
-import {
-  assertWritable,
-  confirmedSchedule,
-  REGISTRATION_LOGGED_VALUES,
-} from './planning.mappers.js';
+import { confirmedSchedule, REGISTRATION_LOGGED_VALUES } from './planning.mappers.js';
 import { PlanningRepository, type ApplicationView } from './planning.repository.js';
 import type {
   NotifyResultDto,

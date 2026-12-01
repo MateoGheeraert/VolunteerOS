@@ -94,8 +94,18 @@ describe('buildPromotionPlanContext', () => {
     expect(prompt).toContain('entry: free');
     expect(prompt).toContain('available €165.80');
     expect(prompt).toContain('size band: M');
-    expect(prompt).toContain('The organizer asks: "meer Instagram, geen drukwerk"');
+    expect(prompt).toContain('[R] The organizer asks: "meer Instagram, geen drukwerk"');
     expect(prompt).toContain('- WhatsApp-ketting (rejected)');
+  });
+
+  it('lets the model cite what the organizer asks, only when they ask something', () => {
+    expect(buildPromotionPlanContext(input()).refs.get('R')).toMatchObject({
+      type: 'request',
+      label: 'meer Instagram, geen drukwerk',
+    });
+    const without = buildPromotionPlanContext(input({ instruction: null }));
+    expect(without.refs.has('R')).toBe(false);
+    expect(without.prompt).not.toContain('The organizer asks');
   });
 
   it('says when there is no budget, no pitch, and when it is last-minute', () => {

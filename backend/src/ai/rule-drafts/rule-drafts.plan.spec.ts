@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { buildNotesContext, buildRuleTextContext } from './rule-drafts.context.js';
 import {
   matchNames,
+  MAX_DRAFT_RULES,
+  MAX_OPEN_NOTE_RULES,
   planNoteRules,
   planRuleText,
   resolvePerson,
   ruleKey,
 } from './rule-drafts.plan.js';
-import type { NotesOutput, RuleTextOutput } from './rule-drafts.schema.js';
+import type { NotesOutput, RuleTextOutput } from './rule-drafts.output-schema.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const volunteers = [
@@ -165,7 +167,11 @@ describe('planNoteRules', () => {
     ...empty,
     ...rule,
   });
-  const state = { existingRuleKeys: new Set<string>(), decidedCards: new Map<string, string>() };
+  const state = {
+    existingRuleKeys: new Set<string>(),
+    decidedCards: new Map<string, string>(),
+    openKeys: new Set<string>(),
+  };
 
   it('makes a card about the author of each note, citing it, and applies resolved ones', () => {
     const plan = planNoteRules(
@@ -228,11 +234,45 @@ describe('planNoteRules', () => {
         ],
       },
       context,
-      { existingRuleKeys: new Set([known]), decidedCards: new Map([[rejected, 'rejected']]) },
+      {
+        existingRuleKeys: new Set([known]),
+        decidedCards: new Map([[rejected, 'rejected']]),
+        openKeys: new Set(),
+      },
     );
     expect(plan.cards).toEqual([]);
     expect(plan.solverRules).toEqual([]);
     expect(plan.dropped.map((d) => d.reason)).toEqual(['unbacked', 'known', 'rejected']);
+  });
+
+  it('never opens more cards than can be accepted at once, earlier ones included', () => {
+    const openKeys = new Set(
+      Array.from({ length: MAX_OPEN_NOTE_RULES - 1 }, (_, index) => `rule:open:${index}`),
+    );
+    const plan = planNoteRules(
+      {
+        rules: [
+          note({ note: 'N1', kind: 'not_before', time: '18:00' }),
+          note({ note: 'N2', kind: 'not_team', team: 'T2' }),
+        ],
+      },
+      context,
+      { ...state, openKeys },
+    );
+    expect(plan.cards).toHaveLength(1);
+    // Not shown, so not applied either.
+    expect(plan.solverRules).toHaveLength(1);
+    expect(plan.dropped).toEqual([{ note: 'N2', reason: 'too_many' }]);
+  });
+});
+
+describe('planRuleText', () => {
+  it('never drafts more rules than can be saved at once', () => {
+    const rules = Array.from({ length: MAX_DRAFT_RULES + 5 }, (_, index) =>
+      textRule({ kind: 'not_team', person: 'Pieter', team: `Team ${index}` }),
+    );
+    const context = buildRuleTextContext({ ...base, text: '' });
+    expect(planRuleText({ rules }, context).rules).toHaveLength(MAX_DRAFT_RULES);
   });
 });
 

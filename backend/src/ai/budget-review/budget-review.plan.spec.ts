@@ -6,7 +6,7 @@ import {
   type ReviewBudgetLine,
 } from './budget-review.context.js';
 import { MAX_BUDGET_LINES, planBudgetReview, type BudgetPlanState } from './budget-review.plan.js';
-import type { BudgetReviewOutput } from './budget-review.schema.js';
+import type { BudgetReviewOutput } from './budget-review.output-schema.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 

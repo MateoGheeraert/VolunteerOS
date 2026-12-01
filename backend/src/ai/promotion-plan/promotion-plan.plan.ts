@@ -1,7 +1,9 @@
-import { addDays, daysBetween } from '../../features/promotion/promotion-rules.js';
+import { addDays, daysBetween } from '../../common/brussels-time.js';
 import type { Citation, PromoActionPayload } from '../ai.types.js';
+import { cleanRefs, resolveCites } from '../shared/cites.js';
+import { normalizeText } from '../shared/text.js';
 import type { PromoCatalogItem } from './promotion-catalog.js';
-import type { PromotionPlanOutput } from './promotion-plan.schema.js';
+import type { PromotionPlanOutput } from './promotion-plan.output-schema.js';
 
 /** A plan never holds more actions than this, whatever the model returns. */
 export const MAX_PROMO_ACTIONS = 10;
@@ -15,8 +17,10 @@ export interface PromotionPlanState {
   cheapMaxCents: number;
   /** Titles of the event's tasks: an action that is already a task is not proposed again. */
   existingTaskTitles: string[];
-  /** Dedup keys of promo suggestions already accepted or rejected: they never return. */
-  decidedKeys: ReadonlySet<string>;
+  /** Dedup keys of actions accepted before: they never return. */
+  acceptedKeys: ReadonlySet<string>;
+  /** Of actions rejected before: they only return when the organizer asks for them. */
+  rejectedKeys: ReadonlySet<string>;
 }
 
 export interface PlannedPromoAction {
@@ -42,13 +46,43 @@ export interface PromotionPlan {
 
 const CATALOG_REF = /^C\d+$/;
 const PREVIOUS_TASK_REF = /^P\d+$/;
+/** What the organizer asks for; only citable when they asked for something. */
+export const REQUEST_REF = 'R';
+
+const promoKey = (catalogKey: string) => `promo:${catalogKey}`;
+const promoTaskKey = (taskId: string) => `promo:task:${taskId}`;
+
+/** The dedup keys of the actions decided before. */
+export function decidedActions(
+  rows: { dedupKey: string; status: string }[],
+): Pick<PromotionPlanState, 'acceptedKeys' | 'rejectedKeys'> {
+  const keys = (status: string) =>
+    new Set(rows.filter((row) => row.status === status).map((row) => row.dedupKey));
+  return { acceptedKeys: keys('accepted'), rejectedKeys: keys('rejected') };
+}
+
+/**
+ * Catalogue actions Mila doesn't get to see: accepted ones, and rejected ones unless the organizer
+ * asks for something (it may be one of those).
+ */
+export function excludedCatalogKeys(
+  { acceptedKeys, rejectedKeys }: ReturnType<typeof decidedActions>,
+  hasRequest: boolean,
+): Set<string> {
+  return new Set(
+    [...acceptedKeys, ...(hasRequest ? [] : rejectedKeys)]
+      .map((key) => key.replace(/^promo:/, ''))
+      .filter((key) => !key.startsWith('task:')),
+  );
+}
 
 /**
  * Turns the model's plan into the suggestions to save, applying every rule the model may miss:
  * - every action has a title;
  * - every action cites a catalogue action or a previous-edition task (citing only the event is
  *   not enough), and every reference it cites was sent;
- * - no action that is already a task, or was accepted or rejected before;
+ * - no action that is already a task or was accepted before, nor a rejected one unless it cites
+ *   what the organizer asks for now;
  * - the due date is never before today;
  * - an action costs at least its catalogue minimum;
  * - the total cost stays within the available budget, kept in the model's order (free actions
@@ -63,14 +97,14 @@ export function planPromotionActions(
 ): PromotionPlan {
   const suggestions: PlannedPromoAction[] = [];
   const dropped: DroppedPromoAction[] = [];
-  const existing = new Set(state.existingTaskTitles.map(normalize));
+  const existing = new Set(state.existingTaskTitles.map(normalizeText));
   const seen = new Set<string>();
   let totalCostCents = 0;
 
   for (const action of output.actions) {
     const title = action.title.trim().slice(0, 200);
-    const cites = [...new Set(action.cites.map((cite) => cite.trim()))];
-    const citations = resolve(cites, refs);
+    const cites = cleanRefs(action.cites);
+    const citations = resolveCites(cites, refs);
     const catalogRef = cites.find((cite) => CATALOG_REF.test(cite) && catalogRefs.has(cite));
     const taskRef = cites.find((cite) => PREVIOUS_TASK_REF.test(cite) && refs.has(cite));
     const drop = (reason: DroppedPromoAction['reason']) => dropped.push({ title, reason });
@@ -84,14 +118,13 @@ export function planPromotionActions(
       continue;
     }
     const catalogItem = catalogRef ? catalogRefs.get(catalogRef)! : null;
-    const dedupKey = catalogItem
-      ? `promo:${catalogItem.key}`
-      : `promo:task:${refs.get(taskRef!)!.id}`;
-    if (existing.has(normalize(title))) {
+    const dedupKey = catalogItem ? promoKey(catalogItem.key) : promoTaskKey(refs.get(taskRef!)!.id);
+    if (existing.has(normalizeText(title))) {
       drop('exists');
       continue;
     }
-    if (state.decidedKeys.has(dedupKey)) {
+    const asked = cites.includes(REQUEST_REF);
+    if (state.acceptedKeys.has(dedupKey) || (state.rejectedKeys.has(dedupKey) && !asked)) {
       drop('decided');
       continue;
     }
@@ -159,12 +192,3 @@ export function dueDateFor(
     weeksBefore: Math.floor(daysBetween(dueDate, state.eventStartDate) / 7),
   };
 }
-
-/** The cited records, or null when nothing is cited or any reference is unknown. */
-function resolve(cites: string[], refs: ReadonlyMap<string, Citation>): Citation[] | null {
-  if (cites.length === 0) return null;
-  const citations = cites.map((ref) => refs.get(ref));
-  return citations.every((citation) => citation !== undefined) ? citations : null;
-}
-
-const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');

@@ -25,6 +25,7 @@ import {
   team,
   user,
   volunteerApplication,
+  type AiFeature,
   type AssignmentStatus,
 } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
@@ -162,38 +163,30 @@ export class OverviewRepository {
     return row?.value ?? 0;
   }
 
-  /** The newest task-suggestion runs: the unfinished one (if any) and the last finished one. */
-  async findMissingRuns(eventId: string) {
-    const runs = await this.db
-      .select({ id: aiRun.id, status: aiRun.status, finishedAt: aiRun.finishedAt })
-      .from(aiRun)
-      .where(and(eq(aiRun.eventId, eventId), eq(aiRun.feature, 'task_suggestions')))
-      .orderBy(desc(aiRun.createdAt))
-      .limit(10);
-    const running = runs.some((run) => run.status === 'queued' || run.status === 'running');
-    const finished = runs.find((run) => run.status === 'succeeded' && run.finishedAt !== null);
-    return {
-      running,
-      lastFinished: finished?.finishedAt
-        ? { id: finished.id, finishedAt: finished.finishedAt }
-        : null,
-    };
-  }
-
-  /** Whether Mila is suggesting teams and shifts or dividing volunteers right now. */
-  async planningRunning(eventId: string): Promise<boolean> {
-    const [row] = await this.db
-      .select({ id: aiRun.id })
+  /** The last finished task-suggestion run. */
+  async lastFindMissing(eventId: string): Promise<{ id: string; finishedAt: Date } | null> {
+    const [run] = await this.db
+      .select({ id: aiRun.id, finishedAt: aiRun.finishedAt })
       .from(aiRun)
       .where(
         and(
           eq(aiRun.eventId, eventId),
-          inArray(aiRun.feature, ['shift_suggestions', 'allocation']),
-          inArray(aiRun.status, ['queued', 'running']),
+          eq(aiRun.feature, 'task_suggestions'),
+          eq(aiRun.status, 'succeeded'),
         ),
       )
+      .orderBy(desc(aiRun.createdAt))
       .limit(1);
-    return row !== undefined;
+    return run?.finishedAt ? { id: run.id, finishedAt: run.finishedAt } : null;
+  }
+
+  /** The features Mila is working on right now. */
+  async runningFeatures(eventId: string): Promise<Set<AiFeature>> {
+    const rows = await this.db
+      .selectDistinct({ feature: aiRun.feature })
+      .from(aiRun)
+      .where(and(eq(aiRun.eventId, eventId), inArray(aiRun.status, ['queued', 'running'])));
+    return new Set(rows.map((row) => row.feature));
   }
 
   /** Pending suggestions per kind, with the newest one's time. */
@@ -203,22 +196,6 @@ export class OverviewRepository {
       .from(aiSuggestion)
       .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.status, 'pending')))
       .groupBy(aiSuggestion.kind);
-  }
-
-  /** Whether a budget review is queued or running. */
-  async budgetReviewRunning(eventId: string): Promise<boolean> {
-    const [row] = await this.db
-      .select({ id: aiRun.id })
-      .from(aiRun)
-      .where(
-        and(
-          eq(aiRun.eventId, eventId),
-          eq(aiRun.feature, 'budget_review'),
-          inArray(aiRun.status, ['queued', 'running']),
-        ),
-      )
-      .limit(1);
-    return row !== undefined;
   }
 
   /** Mila's pending budget lines: how many, how many last edition had, and the newest one's time. */

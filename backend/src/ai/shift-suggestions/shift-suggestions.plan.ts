@@ -3,11 +3,12 @@ import {
   clockToMinutes,
   fromBrussels,
   addDays,
-} from '../../features/planning/brussels-time.js';
-import type { Citation } from '../ai.types.js';
-import type { ShiftChangePayload, TeamSuggestionPayload } from '../planning/planning-payloads.js';
+} from '../../common/brussels-time.js';
+import type { Citation, ShiftChangePayload, TeamSuggestionPayload } from '../ai.types.js';
+import { cleanRef, resolveCites } from '../shared/cites.js';
+import { normalizeText } from '../shared/text.js';
 import type { ShiftRef, TeamRef } from './shift-suggestions.context.js';
-import type { ShiftSuggestionOutput } from './shift-suggestions.schema.js';
+import type { ShiftSuggestionOutput } from './shift-suggestions.output-schema.js';
 
 /** A team never gets more suggested shifts than this; a run never more cards. */
 export const MAX_SHIFTS_PER_TEAM = 8;
@@ -55,21 +56,21 @@ export function planShiftSuggestions(
 ): ShiftPlan {
   const cards: PlannedPlanningCard[] = [];
   const dropped: DroppedCard[] = [];
-  const existing = new Set(state.existingTeamNames.map(normalize));
+  const existing = new Set(state.existingTeamNames.map(normalizeText));
   const seen = new Set<string>();
   const full = () => cards.length >= MAX_CARDS_PER_RUN;
 
   for (const item of output.newTeams) {
     const name = item.name.trim().slice(0, 100);
-    const citations = resolve(item.cites, refs);
-    const key = `team:${normalize(name)}`;
+    const citations = resolveCites(item.cites, refs);
+    const key = `team:${normalizeText(name)}`;
     const drop = (reason: DroppedCard['reason']) =>
       dropped.push({ kind: 'team_suggestion', title: name, reason });
     if (!citations) {
       drop('unbacked');
       continue;
     }
-    if (!name || existing.has(normalize(name))) {
+    if (!name || existing.has(normalizeText(name))) {
       drop('exists');
       continue;
     }
@@ -118,8 +119,8 @@ export function planShiftSuggestions(
   }
 
   for (const item of output.changes) {
-    const team = state.teamRefs.get(item.team);
-    const citations = resolve(item.cites, refs);
+    const team = state.teamRefs.get(cleanRef(item.team));
+    const citations = resolveCites(item.cites, refs);
     const title = team ? team.name : item.team;
     const drop = (reason: DroppedCard['reason']) =>
       dropped.push({ kind: 'shift_change', title, reason });
@@ -135,7 +136,7 @@ export function planShiftSuggestions(
 
     let card: PlannedPlanningCard;
     if (item.type === 'capacity') {
-      const shift = item.shift ? state.shiftRefs.get(item.shift) : undefined;
+      const shift = item.shift ? state.shiftRefs.get(cleanRef(item.shift)) : undefined;
       if (!shift || shift.teamId !== team.id) {
         drop('unbacked');
         continue;
@@ -258,13 +259,3 @@ const requestedOf = (slot: Slot) =>
         endsAt: slot.requested.endsAt.toISOString(),
       }
     : null;
-
-/** The cited records, or null when nothing is cited or any reference is unknown. */
-function resolve(cites: string[], refs: ReadonlyMap<string, Citation>): Citation[] | null {
-  const unique = [...new Set(cites.map((cite) => cite.replace(/[[\]]/g, '').trim()))];
-  if (unique.length === 0) return null;
-  const citations = unique.map((ref) => refs.get(ref));
-  return citations.every((citation) => citation !== undefined) ? citations : null;
-}
-
-const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');

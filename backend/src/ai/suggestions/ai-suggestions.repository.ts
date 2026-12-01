@@ -12,6 +12,7 @@ import {
   type NewAiMemoryRow,
   type NewAiSuggestionRow,
 } from '../../db/schema/index.js';
+import { SUGGESTION_PAYLOADS } from '../ai.types.js';
 
 /**
  * Data access for AI suggestions and memory. Every query is scoped to an event or organization
@@ -21,30 +22,43 @@ import {
 export class AiSuggestionsRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  listPending(eventId: string): Promise<AiSuggestionRow[]> {
-    return this.db
+  listPending(eventId: string, db: DbExecutor = this.db): Promise<AiSuggestionRow[]> {
+    return db
       .select()
       .from(aiSuggestion)
       .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.status, 'pending')))
       .orderBy(asc(aiSuggestion.createdAt), asc(aiSuggestion.title));
   }
 
-  /** Every suggestion of the event of the given kinds, newest first (for the next prompt). */
-  listForEvent(
-    eventId: string,
-    kinds: AiSuggestionKind[],
-    limit = 100,
-  ): Promise<AiSuggestionRow[]> {
+  /** Every suggestion of the event of the given kinds, newest first, at most 100 (for the next prompt). */
+  listForEvent(eventId: string, kinds: AiSuggestionKind[]): Promise<AiSuggestionRow[]> {
     return this.db
       .select()
       .from(aiSuggestion)
       .where(and(eq(aiSuggestion.eventId, eventId), inArray(aiSuggestion.kind, kinds)))
       .orderBy(desc(aiSuggestion.createdAt))
-      .limit(limit);
+      .limit(100);
   }
 
-  async find(eventId: string, suggestionId: string): Promise<AiSuggestionRow | undefined> {
-    const [row] = await this.db
+  /** Every suggestion of the event of one kind, oldest first. */
+  listOfKind(
+    eventId: string,
+    kind: AiSuggestionKind,
+    db: DbExecutor = this.db,
+  ): Promise<AiSuggestionRow[]> {
+    return db
+      .select()
+      .from(aiSuggestion)
+      .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.kind, kind)))
+      .orderBy(asc(aiSuggestion.createdAt), asc(aiSuggestion.title));
+  }
+
+  async find(
+    eventId: string,
+    suggestionId: string,
+    db: DbExecutor = this.db,
+  ): Promise<AiSuggestionRow | undefined> {
+    const [row] = await db
       .select()
       .from(aiSuggestion)
       .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.id, suggestionId)))
@@ -80,6 +94,36 @@ export class AiSuggestionsRepository {
     return row;
   }
 
+  /** The suggestion, locked until the transaction ends. */
+  async lock(
+    tx: DbExecutor,
+    eventId: string,
+    suggestionId: string,
+    kind: AiSuggestionKind,
+  ): Promise<AiSuggestionRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(aiSuggestion)
+      .where(
+        and(
+          eq(aiSuggestion.id, suggestionId),
+          eq(aiSuggestion.eventId, eventId),
+          eq(aiSuggestion.kind, kind),
+        ),
+      )
+      .for('update')
+      .limit(1);
+    return row;
+  }
+
+  /** Replaces the suggestion's payload, validated against its kind's schema. */
+  async setPayload(tx: DbExecutor, row: AiSuggestionRow, payload: unknown): Promise<void> {
+    await tx
+      .update(aiSuggestion)
+      .set({ payload: SUGGESTION_PAYLOADS[row.kind].parse(payload) })
+      .where(eq(aiSuggestion.id, row.id));
+  }
+
   async markSeen(eventId: string, suggestionIds: string[]): Promise<void> {
     await this.db
       .update(aiSuggestion)
@@ -110,13 +154,25 @@ export class AiSuggestionsRepository {
     return rows.length;
   }
 
+  /** Closes the pending suggestions of these kinds: a new proposal replaces the open one. */
+  async dismissPending(tx: DbExecutor, eventId: string, kinds: AiSuggestionKind[]): Promise<void> {
+    await tx
+      .update(aiSuggestion)
+      .set({ status: 'dismissed_stale', resolvedAt: new Date() })
+      .where(
+        and(
+          eq(aiSuggestion.eventId, eventId),
+          eq(aiSuggestion.status, 'pending'),
+          inArray(aiSuggestion.kind, kinds),
+        ),
+      );
+  }
+
   /**
-   * Saves new suggestions. One row per event and dedup key, ever: a key that was accepted,
-   * rejected or is still pending is skipped; one closed as stale opens again with the new text.
-   */
-  /**
-   * Saves suggestions; one whose key exists reopens only when it was closed as stale, or also
-   * when it was rejected with `reopenRejected` (the organizer asked for it again in so many words).
+   * Saves suggestions, each payload validated against its kind's schema. One row per event and
+   * dedup key, ever: a key that was accepted, rejected or is still pending is skipped; one closed
+   * as stale opens again with the new text, and one rejected too with `reopenRejected` (the
+   * organizer asked for it again in so many words).
    */
   async upsert(
     tx: DbExecutor,
@@ -126,7 +182,9 @@ export class AiSuggestionsRepository {
     if (rows.length === 0) return 0;
     const saved = await tx
       .insert(aiSuggestion)
-      .values(rows)
+      .values(
+        rows.map((row) => ({ ...row, payload: SUGGESTION_PAYLOADS[row.kind].parse(row.payload) })),
+      )
       .onConflictDoUpdate({
         target: [aiSuggestion.eventId, aiSuggestion.dedupKey],
         set: {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildTaskDraftContext, type TaskDraftContextInput } from './task-drafts.context.js';
 import { planTaskDrafts } from './task-drafts.plan.js';
-import type { TaskDraftOutput } from './task-drafts.schema.js';
+import type { TaskDraftOutput } from './task-drafts.output-schema.js';
 
 const input = (overrides: Partial<TaskDraftContextInput> = {}): TaskDraftContextInput => ({
   language: 'nl-BE',
@@ -46,6 +46,11 @@ describe('buildTaskDraftContext', () => {
 describe('planTaskDrafts', () => {
   const refs = new Map([['U1', 'user-jan']]);
   const state = { existingTaskTitles: ['Standhouders mailen'] };
+
+  it('reads a reference copied with its brackets', () => {
+    const { tasks } = planTaskDrafts({ tasks: [draft({ assigneeRef: '[U1]' })] }, refs, state);
+    expect(tasks[0]!.assigneeUserId).toBe('user-jan');
+  });
 
   it('maps a member reference to that member, and keeps other names as typed-in names', () => {
     const { tasks } = planTaskDrafts(

@@ -215,6 +215,14 @@ describe('Mila hints', () => {
       openPlaces: 0,
       unassignedVolunteers: 0,
     },
+    // A plan Mila made before: nothing to say about promotion.
+    promotion: {
+      guard: 'ready',
+      taskCount: 2,
+      hasPlan: true,
+      pendingActions: { count: 0, newestAt: null },
+      running: false,
+    },
     dismissed: new Map(),
     ...overrides,
   });
@@ -389,5 +397,88 @@ describe('Mila hints', () => {
       { key: 'tasks.review', highlighted: true },
       { key: 'budget.review', highlighted: false },
     ]);
+  });
+
+  describe('promotion', () => {
+    const promotion = (overrides: Partial<HintInput['promotion']>): Partial<HintInput> => ({
+      promotion: {
+        guard: 'ready',
+        taskCount: 0,
+        hasPlan: false,
+        pendingActions: { count: 0, newestAt: null },
+        running: false,
+        ...overrides,
+      },
+    });
+
+    it('offers a plan when there is none, in full in an empty card', () => {
+      expect(selectHints(input(promotion({})))).toEqual([
+        { key: 'promotion.setup', card: 'promotion', fingerprint: 'no_plan', highlighted: true },
+      ]);
+      // Also next to the status banner: there she is the empty state.
+      expect(selectHints(input({ ...promotion({}), statusSuggestionShown: true }))).toMatchObject([
+        { key: 'promotion.setup', highlighted: true },
+      ]);
+    });
+
+    it('is one of the other hints once the organizer has Promotie tasks of their own', () => {
+      const hints = selectHints(
+        input({ ...promotion({ taskCount: 2 }), statusSuggestionShown: true }),
+      );
+      expect(hints).toMatchObject([{ key: 'promotion.setup', highlighted: false }]);
+    });
+
+    it('asks for the Publiek first when she needs it', () => {
+      expect(selectHints(input(promotion({ guard: 'blocked' })))).toEqual([
+        {
+          key: 'promotion.audience',
+          card: 'promotion',
+          fingerprint: 'no_audience',
+          highlighted: true,
+        },
+      ]);
+    });
+
+    it('points to her waiting actions, also when it is too late for a new plan', () => {
+      const newestAt = daysFromNow(-1);
+      const pendingActions = { count: 2, newestAt };
+      for (const guard of ['ready', 'blocked', 'disabled'] as const) {
+        expect(selectHints(input(promotion({ guard, hasPlan: true, pendingActions })))).toEqual([
+          {
+            key: 'promotion.review',
+            card: 'promotion',
+            fingerprint: newestAt.toISOString(),
+            highlighted: true,
+          },
+        ]);
+      }
+    });
+
+    it('says nothing once every action is decided, while she works on it or when it is too late', () => {
+      expect(keys(promotion({ hasPlan: true }))).toEqual([]);
+      expect(keys(promotion({ running: true }))).toEqual([]);
+      expect(keys(promotion({ guard: 'disabled' }))).toEqual([]);
+    });
+
+    it('stays away once dismissed, until the situation changes', () => {
+      const dismissed = new Map([['promotion.audience', 'no_audience']]);
+      expect(keys({ ...promotion({ guard: 'blocked' }), dismissed })).toEqual([]);
+      // The Publiek was filled in.
+      expect(keys({ ...promotion({}), dismissed })).toEqual(['promotion.setup']);
+    });
+
+    it('takes no highlight from the cards before it', () => {
+      const newestAt = daysFromNow(-1);
+      const hints = selectHints(
+        input({
+          pendingTaskSuggestions: { count: 2, newestAt },
+          ...promotion({ hasPlan: true, pendingActions: { count: 1, newestAt } }),
+        }),
+      );
+      expect(hints).toMatchObject([
+        { key: 'tasks.review', highlighted: true },
+        { key: 'promotion.review', highlighted: false },
+      ]);
+    });
   });
 });

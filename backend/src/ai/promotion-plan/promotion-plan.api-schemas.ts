@@ -1,13 +1,8 @@
 import { z } from 'zod';
 import { createTaskSchema } from '../../features/tasks/tasks.schemas.js';
+import { MAX_PROMO_ACTIONS } from './promotion-plan.plan.js';
 
 /** API contracts for Mila's promotion plan (docs/info.md §7.11). */
-
-/** "Maak promotieplan", optionally steered: "meer Instagram, geen drukwerk". */
-export const requestPromotionPlanSchema = z
-  .object({ instruction: z.string().trim().max(500).optional() })
-  .meta({ id: 'RequestPromotionPlan' });
-export type RequestPromotionPlanInput = z.infer<typeof requestPromotionPlanSchema>;
 
 /**
  * Accepting promo actions: each as a task (as edited in the dialog, or as suggested), with an
@@ -24,7 +19,7 @@ export const acceptPromoActionsSchema = z
         }),
       )
       .min(1)
-      .max(20),
+      .max(MAX_PROMO_ACTIONS),
   })
   .meta({ id: 'AcceptPromoActions' });
 export type AcceptPromoActionsInput = z.infer<typeof acceptPromoActionsSchema>;

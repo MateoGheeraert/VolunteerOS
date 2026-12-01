@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
-import type { Database, DbExecutor } from '../../db/database.js';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import {
   activityLog,
-  aiRun,
-  aiSuggestion,
   budgetEntry,
   budgetEntryLabelLink,
   eventAudience,
@@ -32,9 +30,8 @@ export type AudienceValues = Omit<
 const isPromotionLabelSql = sql`lower(${label.name}) = ${PROMOTION_LABEL.name.toLowerCase()}`;
 
 /**
- * Reads and writes for the Promotie tab and Mila's promotion plan: the Publiek, the tasks and
- * budget lines labelled Promotie, and the promo suggestions. Stateless (only the database), so
- * both the promotion feature and the AI module provide it. Callers pass an authorized event.
+ * Reads and writes for the Promotie tab and Mila's promotion plan: the Publiek, and the tasks and
+ * budget lines labelled Promotie. Callers pass an authorized event.
  */
 @Injectable()
 export class PromotionRepository {
@@ -79,27 +76,31 @@ export class PromotionRepository {
    * The event's Promotie label, created (purple) the first time a Promotie task is added: an
    * accepted action of Mila's or the organizer's own. `scope` is who it is logged for.
    */
-  async ensurePromotionLabel(scope: ActivityScope, eventId: string): Promise<LabelRow> {
-    const existing = await this.findPromotionLabel(eventId);
+  async ensurePromotionLabel(
+    scope: ActivityScope,
+    eventId: string,
+    /** The caller's transaction, so the label only exists when the caller's change commits. */
+    tx?: Transaction,
+  ): Promise<LabelRow> {
+    if (!tx) return this.db.transaction((own) => this.ensurePromotionLabel(scope, eventId, own));
+    const existing = await this.findPromotionLabel(eventId, tx);
     if (existing) return existing;
-    return this.db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(label)
-        .values({ eventId, name: PROMOTION_LABEL.name, color: PROMOTION_LABEL.color })
-        // Someone made it at the same moment: use theirs.
-        .onConflictDoNothing()
-        .returning();
-      if (!created) return (await this.findPromotionLabel(eventId, tx))!;
-      await recordActivity(tx, scope, {
-        action: 'created',
-        entityType: 'label',
-        entity: created,
-        before: null,
-        eventId,
-        values: LABEL_LOGGED_VALUES,
-      });
-      return created;
+    const [created] = await tx
+      .insert(label)
+      .values({ eventId, name: PROMOTION_LABEL.name, color: PROMOTION_LABEL.color })
+      // Someone made it at the same moment: use theirs.
+      .onConflictDoNothing()
+      .returning();
+    if (!created) return (await this.findPromotionLabel(eventId, tx))!;
+    await recordActivity(tx, scope, {
+      action: 'created',
+      entityType: 'label',
+      entity: created,
+      before: null,
+      eventId,
+      values: LABEL_LOGGED_VALUES,
     });
+    return created;
   }
 
   /** The event's live tasks labelled Promotie, soonest due first. */
@@ -153,25 +154,6 @@ export class PromotionRepository {
         ),
       )
       .orderBy(asc(budgetEntry.createdAt));
-  }
-
-  /** Every promo suggestion of the event, oldest first. */
-  listPromoSuggestions(eventId: string) {
-    return this.db
-      .select()
-      .from(aiSuggestion)
-      .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.kind, 'promo_action')))
-      .orderBy(asc(aiSuggestion.createdAt), asc(aiSuggestion.title));
-  }
-
-  async latestPromotionRun(eventId: string) {
-    const [row] = await this.db
-      .select()
-      .from(aiRun)
-      .where(and(eq(aiRun.eventId, eventId), eq(aiRun.feature, 'promotion_plan')))
-      .orderBy(desc(aiRun.createdAt))
-      .limit(1);
-    return row;
   }
 
   /** The tasks created by accepting these suggestions (the activity log keeps the source). */

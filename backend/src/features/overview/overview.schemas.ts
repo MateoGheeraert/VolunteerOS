@@ -7,6 +7,7 @@ import {
   taskStatusEnum,
   volunteerCommitmentEnum,
 } from '../../db/schema/index.js';
+import { promotionBudgetSchema, promotionGuardSchema } from '../promotion/promotion.schemas.js';
 import { HINT_CARDS, HINT_KEYS } from './overview-rules.js';
 
 /**
@@ -111,9 +112,15 @@ export const overviewSchema = z
       hasPlan: z.boolean(),
       /** Her actions waiting for a decision. */
       pendingActions: count(),
+      /** What asking for a plan needs to show: the guards and what is left to spend. */
+      guard: promotionGuardSchema,
+      budget: promotionBudgetSchema,
     }),
     mila: z.object({
-      /** Mila is available (an API key is configured) and the caller manages the event. */
+      /**
+       * Mila is available (an API key is configured), the caller manages the event, and it isn't
+       * archived. Otherwise there are no hints and nothing of hers is running or waiting.
+       */
       enabled: z.boolean(),
       /** Mila is looking for missing tasks right now. */
       findingTasks: z.boolean(),
@@ -130,6 +137,8 @@ export const overviewSchema = z
       /** Her budget lines waiting for a decision, and how many of them last edition had. */
       pendingBudgetLines: count(),
       pendingBudgetLinesFromPreviousEdition: count(),
+      /** Mila is making a promotion plan right now; her waiting actions: promotion.pendingActions. */
+      makingPromotionPlan: z.boolean(),
       // A union rather than `.nullable()`: the OpenAPI client drops `nullable` from an enum.
       statusSuggestion: z.union([z.enum(['publish', 'complete']), z.null()]),
       hints: z.array(

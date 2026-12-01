@@ -1,82 +1,54 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
-import type { Database } from '../../db/database.js';
-import {
-  budgetEntry,
-  budgetEntryLabelLink,
-  event,
-  label,
-  supplier,
-  task,
-  type AiRunRow,
-  type EventRow,
-} from '../../db/schema/index.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
+import { budgetEntry, budgetEntryLabelLink, label, supplier, task } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
-import { todayInBrussels as brusselsDate } from '../../features/profile/profile-rules.js';
-import { LiveUpdatesService } from '../../jobs/live-updates.service.js';
-import { AiClient } from '../ai-client.service.js';
+import type { Ask, FeatureRunner, RunContext } from '../runs/feature-runner.js';
+import { eventForPrompt, OUTPUT_LANGUAGE } from '../runs/run-context.js';
 import { AiSuggestionsRepository } from '../suggestions/ai-suggestions.repository.js';
-import { EventGoneError } from '../task-suggestions/task-suggestions.runner.js';
-import { buildBudgetReviewContext, type ReviewBudgetLine } from './budget-review.context.js';
-import { planBudgetReview, type BudgetPlanState } from './budget-review.plan.js';
-import { BUDGET_REVIEW_PROMPT_VERSION, budgetReviewSystem } from './budget-review.prompt.js';
-import { budgetReviewOutputSchema } from './budget-review.schema.js';
-
-/** The organizations are Flemish; a per-organization setting comes later. */
-const OUTPUT_LANGUAGE = 'nl-BE';
+import {
+  buildBudgetReviewContext,
+  type BudgetReviewContext,
+  type ReviewBudgetLine,
+} from './budget-review.context.js';
+import {
+  budgetReviewOutputSchema,
+  type BudgetReviewOutput,
+} from './budget-review.output-schema.js';
+import { planBudgetReview } from './budget-review.plan.js';
+import { budgetReviewPrompt } from './budget-review.prompt.js';
 
 /**
- * Carries out one budget review ("Mila, bekijk mijn begroting"): gathers the event's budget, its
- * previous edition's and its tasks, asks the model, applies the planner's rules and saves the
- * lines and the new insight in one transaction.
+ * "Mila, bekijk mijn begroting": the event's budget, its previous edition's and its tasks become
+ * missing lines and an insight. A new review replaces the lines still open (added or rejected ones
+ * stay) and the insight, so the budget shows one review at a time.
  */
 @Injectable()
-export class BudgetReviewRunner {
-  private readonly logger = new Logger(BudgetReviewRunner.name);
-
+export class BudgetReviewRunner implements FeatureRunner<BudgetReviewContext, BudgetReviewOutput> {
   constructor(
     @InjectDrizzle() private readonly db: Database,
-    private readonly ai: AiClient,
     private readonly suggestions: AiSuggestionsRepository,
-    private readonly live: LiveUpdatesService,
   ) {}
 
-  /** Returns the model and prompt version that produced the result. */
-  async run(run: AiRunRow): Promise<{ model: string; promptVersion: string }> {
-    const current = await this.findEvent(run.organizationId, run.eventId);
-    if (!current) throw new EventGoneError();
-    const previous = current.previousEditionId
-      ? await this.findEvent(run.organizationId, current.previousEditionId)
-      : undefined;
-
+  async load({ run, event, previousEdition, today }: RunContext): Promise<BudgetReviewContext> {
     const [currentLines, previousLines, tasks, earlier] = await Promise.all([
-      this.listLines(current.id),
-      previous ? this.listLines(previous.id) : Promise.resolve([]),
-      this.listTasks(current.id),
-      this.suggestions.listForEvent(current.id, ['budget_line']),
+      this.listLines(event.id),
+      previousEdition ? this.listLines(previousEdition.id) : Promise.resolve([]),
+      this.listTasks(event.id),
+      this.suggestions.listForEvent(event.id, ['budget_line']),
     ]);
-
-    const { prompt, refs, records, insight } = buildBudgetReviewContext({
+    return buildBudgetReviewContext({
       language: OUTPUT_LANGUAGE,
-      today: brusselsDate(new Date()),
-      event: {
-        id: current.id,
-        name: current.name,
-        eventType: current.eventType,
-        description: current.description,
-        location: current.location,
-        startDate: brusselsDate(current.startsAt),
-        endDate: brusselsDate(current.endsAt),
-        expectedAttendance: current.expectedAttendance,
-      },
-      previousEdition: previous
+      today,
+      event: eventForPrompt(event),
+      previousEdition: previousEdition
         ? {
-            id: previous.id,
-            name: previous.name,
-            actualAttendance: previous.actualAttendance,
-            expectedAttendance: previous.expectedAttendance,
-            retrospective: previous.retrospective,
+            id: previousEdition.id,
+            name: previousEdition.name,
+            actualAttendance: previousEdition.actualAttendance,
+            expectedAttendance: previousEdition.expectedAttendance,
+            retrospective: previousEdition.retrospective,
             lines: previousLines,
           }
         : null,
@@ -88,84 +60,66 @@ export class BudgetReviewRunner {
         .map((row) => ({ title: row.title, status: row.status })),
       instruction: run.instruction,
     });
-
-    const result = await this.ai.generate({
-      run,
-      feature: 'budget_review',
-      promptVersion: BUDGET_REVIEW_PROMPT_VERSION,
-      schema: budgetReviewOutputSchema,
-      system: budgetReviewSystem(Boolean(run.instruction)),
-      prompt,
-    });
-
-    // Plan against the budget as it is now: the organizer may have added lines during the call.
-    const freshTitles = (await this.listLines(current.id)).map((line) => line.title);
-    const labels = await this.db
-      .select({ id: label.id, name: label.name })
-      .from(label)
-      .where(and(eq(label.eventId, current.id), notDeleted(label)));
-    const state: BudgetPlanState = {
-      existingTitles: freshTitles,
-      labelIdsByName: new Map(labels.map((row) => [row.name.toLowerCase(), row.id])),
-      previousEditionName: previous?.name ?? null,
-      previousAttendance: previous?.actualAttendance ?? null,
-      expectedAttendance: current.expectedAttendance,
-    };
-    const plan = planBudgetReview(result.output, refs, records, insight, state);
-    if (plan.dropped.length > 0) {
-      this.logger.log(`Run ${run.id} dropped ${JSON.stringify(plan.dropped)}`);
-    }
-
-    await this.db.transaction(async (tx) => {
-      const pending = await this.suggestions.listPending(current.id);
-      // A new review replaces the lines still open (added or rejected ones stay), so the budget
-      // shows one review at a time.
-      // The insight is replaced every time too.
-      await this.suggestions.dismissStale(
-        tx,
-        current.id,
-        pending
-          .filter((row) => row.kind === 'budget_line' || row.kind === 'budget_insight')
-          .map((row) => row.dedupKey),
-      );
-      const owner = { organizationId: run.organizationId, eventId: current.id, runId: run.id };
-      // Only the lines the organizer asked for in so many words come back when rejected before;
-      // the rest of the review keeps respecting "Niet nodig".
-      const asked = plan.lines.filter((line) => line.payload.origin === 'request');
-      const rest = plan.lines.filter((line) => line.payload.origin !== 'request');
-      await this.suggestions.upsert(
-        tx,
-        rest.map((line) => ({ ...line, ...owner })),
-      );
-      await this.suggestions.upsert(
-        tx,
-        asked.map((line) => ({ ...line, ...owner })),
-        { reopenRejected: true },
-      );
-      // An insight put away ("Verbergen") comes back with the next review.
-      await this.suggestions.upsert(tx, [{ ...plan.insight, ...owner }], {
-        reopenRejected: true,
-      });
-      await this.live.publish(tx, { type: 'ai_suggestions', eventId: current.id });
-    });
-
-    return { model: result.model, promptVersion: BUDGET_REVIEW_PROMPT_VERSION };
   }
 
-  private async findEvent(organizationId: string, eventId: string): Promise<EventRow | undefined> {
-    const [row] = await this.db
-      .select()
-      .from(event)
-      .where(
-        and(eq(event.id, eventId), eq(event.organizationId, organizationId), notDeleted(event)),
-      )
-      .limit(1);
-    return row;
+  generate(
+    ask: Ask,
+    { prompt }: BudgetReviewContext,
+    { run }: RunContext,
+  ): Promise<BudgetReviewOutput> {
+    return ask({
+      ...budgetReviewPrompt(Boolean(run.instruction)),
+      schema: budgetReviewOutputSchema,
+      prompt,
+    });
+  }
+
+  async persist(
+    tx: Transaction,
+    { event, previousEdition, owner }: RunContext,
+    { refs, records, insight }: BudgetReviewContext,
+    output: BudgetReviewOutput,
+  ) {
+    const lines = await this.listLines(event.id, tx);
+    const labels = await tx
+      .select({ id: label.id, name: label.name })
+      .from(label)
+      .where(and(eq(label.eventId, event.id), notDeleted(label)));
+    const plan = planBudgetReview(output, refs, records, insight, {
+      existingTitles: lines.map((line) => line.title),
+      labelIdsByName: new Map(labels.map((row) => [row.name.toLowerCase(), row.id])),
+      previousEditionName: previousEdition?.name ?? null,
+      previousAttendance: previousEdition?.actualAttendance ?? null,
+      expectedAttendance: event.expectedAttendance,
+    });
+
+    await this.suggestions.dismissPending(tx, event.id, ['budget_line', 'budget_insight']);
+    const save = (
+      rows: ((typeof plan.lines)[number] | typeof plan.insight)[],
+      reopenRejected: boolean,
+    ) =>
+      this.suggestions.upsert(
+        tx,
+        rows.map((row) => ({ ...row, ...owner })),
+        { reopenRejected },
+      );
+    // Only the lines the organizer asked for in so many words come back when rejected before;
+    // the rest of the review keeps respecting "Niet nodig".
+    const isAsked = (line: (typeof plan.lines)[number]) =>
+      line.citations.some((citation) => citation.type === 'request');
+    await save(
+      plan.lines.filter((line) => !isAsked(line)),
+      false,
+    );
+    await save(plan.lines.filter(isAsked), true);
+    // An insight put away ("Verbergen") comes back with the next review.
+    await save([plan.insight], true);
+    return plan.dropped;
   }
 
   /** The event's budget lines with their label names and supplier, oldest first. */
-  private async listLines(eventId: string): Promise<ReviewBudgetLine[]> {
-    const rows = await this.db
+  private async listLines(eventId: string, db: DbExecutor = this.db): Promise<ReviewBudgetLine[]> {
+    const rows = await db
       .select({ entry: budgetEntry, supplier })
       .from(budgetEntry)
       .leftJoin(supplier, eq(supplier.id, budgetEntry.supplierId))
@@ -175,7 +129,7 @@ export class BudgetReviewRunner {
     const links =
       ids.length === 0
         ? []
-        : await this.db
+        : await db
             .select({ entryId: budgetEntryLabelLink.budgetEntryId, name: label.name })
             .from(budgetEntryLabelLink)
             .innerJoin(label, eq(label.id, budgetEntryLabelLink.labelId))

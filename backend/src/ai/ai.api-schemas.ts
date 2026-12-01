@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { dateTimeOutput } from '../common/schemas.js';
-import { aiFeatureEnum } from '../db/schema/index.js';
-import { createBudgetEntrySchema } from '../features/budget/budget.schemas.js';
-import { createTaskSchema } from '../features/tasks/tasks.schemas.js';
+import { aiFeatureEnum, aiRunFailureReasonEnum } from '../db/schema/index.js';
 import {
   budgetInsightPayloadSchema,
   budgetLinePayloadSchema,
@@ -12,15 +10,19 @@ import {
   questionPayloadSchema,
   taskSuggestionPayloadSchema,
   updateEventPayloadSchema,
-} from './ai.types.js';
-import {
   allocationPayloadSchema,
   planningRulePayloadSchema,
   shiftChangePayloadSchema,
   teamSuggestionPayloadSchema,
-} from './planning/planning-payloads.js';
+} from './ai.types.js';
 
-/** API contracts for the AI agent: runs, suggestions, memory and usage. */
+/** API contracts every AI feature shares: asking, runs, suggestions, memory and usage. */
+
+/** Asking Mila for something, with what she should take into account (empty: she decides). */
+export const askMilaSchema = z
+  .object({ instruction: z.string().trim().max(500).optional() })
+  .meta({ id: 'AskMila' });
+export type AskMilaInput = z.infer<typeof askMilaSchema>;
 
 const suggestionBase = {
   id: z.uuid(),
@@ -106,6 +108,12 @@ export const aiRunSchema = z
     feature: z.enum(aiFeatureEnum.enumValues),
     trigger: z.enum(['on_demand', 'event_created', 'question_answered']),
     status: z.enum(['queued', 'running', 'succeeded', 'failed']),
+    /**
+     * Set exactly when the run failed: `cap_reached` (the month's AI budget is used up),
+     * `unavailable` (AI is off or no model answered), `failed` (anything else).
+     */
+    // A union rather than .nullable(): the OpenAPI export drops null from a nullable enum.
+    failureReason: z.union([z.enum(aiRunFailureReasonEnum.enumValues), z.null()]),
     createdAt: dateTimeOutput,
     finishedAt: dateTimeOutput.nullable(),
   })
@@ -119,33 +127,11 @@ export const aiEventStateSchema = z
     enabled: z.boolean(),
     /** The latest run per feature. */
     runs: z.array(aiRunSchema),
-    /** Pending suggestions, plus answered or decided ones of the last runs for context. */
+    /** The pending suggestions. */
     suggestions: z.array(aiSuggestionSchema),
   })
   .meta({ id: 'AiEventState' });
 export type AiEventStateDto = z.infer<typeof aiEventStateSchema>;
-
-/** Accepting a task suggestion: the task as the organizer edited it in the dialog. */
-export const acceptTaskSuggestionsSchema = z
-  .object({
-    items: z
-      .array(z.object({ suggestionId: z.uuid(), task: createTaskSchema }))
-      .min(1)
-      .max(20),
-  })
-  .meta({ id: 'AcceptTaskSuggestions' });
-export type AcceptTaskSuggestionsInput = z.infer<typeof acceptTaskSuggestionsSchema>;
-
-/** Accepting budget lines Mila proposed: each as the organizer edited it, or as proposed. */
-export const acceptBudgetLinesSchema = z
-  .object({
-    items: z
-      .array(z.object({ suggestionId: z.uuid(), entry: createBudgetEntrySchema }))
-      .min(1)
-      .max(20),
-  })
-  .meta({ id: 'AcceptBudgetLines' });
-export type AcceptBudgetLinesInput = z.infer<typeof acceptBudgetLinesSchema>;
 
 /** Accepting a proposed event change, optionally with the value edited. */
 export const acceptEventUpdateSchema = z
@@ -158,8 +144,9 @@ export const answerQuestionSchema = z
   .meta({ id: 'AnswerQuestion' });
 export type AnswerQuestionInput = z.infer<typeof answerQuestionSchema>;
 
+/** Room for everything that can be open on one page at once. */
 export const markSeenSchema = z
-  .object({ suggestionIds: z.array(z.uuid()).min(1).max(100) })
+  .object({ suggestionIds: z.array(z.uuid()).min(1).max(500) })
   .meta({ id: 'MarkAiSuggestionsSeen' });
 export type MarkSeenInput = z.infer<typeof markSeenSchema>;
 
@@ -181,43 +168,3 @@ export type AiMemoryDto = z.infer<typeof aiMemorySchema>;
 export const aiUsageSchema = z
   .object({ monthToDateCents: z.number().int(), capCents: z.number().int() })
   .meta({ id: 'AiUsage' });
-
-/** "Help me taken maken": the organizer's own list, in any form. */
-export const draftTasksSchema = z
-  .object({ text: z.string().trim().min(1).max(4000) })
-  .meta({ id: 'DraftTasks' });
-export type DraftTasksInput = z.infer<typeof draftTasksSchema>;
-
-/** The tasks Mila understood, for the organizer to check before anything is created. */
-export const taskDraftSchema = z
-  .object({
-    /** The drafting run: creating the tasks refers to it, and the log keeps it as their source. */
-    runId: z.uuid(),
-    tasks: z.array(
-      z
-        .object({
-          title: z.string(),
-          description: z.string().nullable(),
-          priority: z.enum(['low', 'medium', 'high']),
-          dueDate: z.iso.date().nullable(),
-          assigneeUserId: z.string().nullable(),
-          assigneeName: z.string().nullable(),
-          /** The existing task with the same title: shown as a warning, unticked by default. */
-          duplicateOf: z.string().nullable(),
-        })
-        .meta({ id: 'DraftTask' }),
-    ),
-  })
-  .meta({ id: 'TaskDraft' });
-export type TaskDraftDto = z.infer<typeof taskDraftSchema>;
-
-export const createDraftTasksSchema = z
-  .object({ tasks: z.array(createTaskSchema).min(1).max(30) })
-  .meta({ id: 'CreateDraftTasks' });
-export type CreateDraftTasksInput = z.infer<typeof createDraftTasksSchema>;
-
-/** "Mila, bekijk mijn begroting", with what she should take into account (empty: nothing). */
-export const requestBudgetReviewSchema = z
-  .object({ instruction: z.string().trim().max(500).optional() })
-  .meta({ id: 'RequestBudgetReview' });
-export type RequestBudgetReviewInput = z.infer<typeof requestBudgetReviewSchema>;

@@ -1,16 +1,16 @@
 import type { PlanningRuleKind } from '../../db/schema/index.js';
 import type { SolverRule } from '../../features/planning/allocation.js';
-import { normalizeClock } from '../../features/planning/brussels-time.js';
+import { normalizeClock } from '../../common/brussels-time.js';
 import {
   MAX_RULE_SHIFTS,
   PAIR_RULE_KINDS,
   TEAM_RULE_KINDS,
   TIME_RULE_KINDS,
 } from '../../features/planning/planning-rule.schemas.js';
-import type { Citation } from '../ai.types.js';
-import type { PersonPick, PlanningRulePayload, RuleDraft } from '../planning/planning-payloads.js';
+import type { Citation, PersonPick, PlanningRulePayload, RuleDraft } from '../ai.types.js';
+import { cleanRef } from '../shared/cites.js';
 import type { NotesContext, PersonRef, RuleContext } from './rule-drafts.context.js';
-import type { NotesOutput, RuleTextOutput } from './rule-drafts.schema.js';
+import type { NotesOutput, RuleTextOutput } from './rule-drafts.output-schema.js';
 
 /**
  * Server-side rules for what Mila reads from language (docs/info.md §7.7.1 B). Names are matched
@@ -47,9 +47,7 @@ export function resolvePerson(
   refs: string[],
   people: ReadonlyMap<string, PersonRef>,
 ): PersonPick | null {
-  const byModel = refs
-    .map((ref) => people.get(ref.replace(/[[\]]/g, '').trim()))
-    .filter((p) => p !== undefined);
+  const byModel = refs.map((ref) => people.get(cleanRef(ref))).filter((p) => p !== undefined);
   const byName = matchNames(written, people.values());
   const all = new Map<string, PersonRef>();
   for (const person of byName.length > 0 ? [...byName, ...byModel] : byModel) {
@@ -89,7 +87,7 @@ function fieldsOf(
 ): { fields: Fields; unknownOther: string | null } | null {
   const fields: Fields = { other: null, teamName: null, maxShifts: null, time: null };
   if (TEAM_RULE_KINDS.includes(item.kind)) {
-    const team = item.team?.replace(/[[\]]/g, '').trim();
+    const team = item.team ? cleanRef(item.team) : null;
     if (!team) return null;
     if (/^T\d+$/.test(team)) {
       const name = context.teams.get(team);
@@ -141,6 +139,15 @@ const draftKey = (draft: RuleDraft) =>
     draft.time ?? '',
   ].join('/');
 
+/** Rules one text may become. */
+export const MAX_DRAFT_RULES = 30;
+
+/**
+ * Note rules open at once, new and earlier ones together: they can always be accepted in one
+ * request.
+ */
+export const MAX_OPEN_NOTE_RULES = 200;
+
 export interface RuleTextPlan {
   rules: RuleDraft[];
   /** Names Mila couldn't match to anyone on the event: reported, never guessed. */
@@ -175,6 +182,7 @@ export function planRuleText(output: RuleTextOutput, context: RuleContext): Rule
     if (draft.other?.volunteerId && draft.other.volunteerId === person.volunteerId) continue;
     const key = draftKey(draft);
     if (seen.has(key)) continue;
+    if (rules.length >= MAX_DRAFT_RULES) break;
     seen.add(key);
     rules.push(draft);
   }
@@ -195,6 +203,8 @@ export interface NotesPlanState {
   existingRuleKeys: ReadonlySet<string>;
   /** The status of every earlier rule card, by its key. */
   decidedCards: ReadonlyMap<string, string>;
+  /** Keys of the cards still open from earlier runs; they stay open next to the new ones. */
+  openKeys: ReadonlySet<string>;
 }
 
 export interface NotesPlan {
@@ -202,7 +212,10 @@ export interface NotesPlan {
   cards: NoteRuleCard[];
   /** What the solver applies this run: resolved note rules that weren't rejected. */
   solverRules: SolverRule[];
-  dropped: { note: string; reason: 'unbacked' | 'invalid' | 'known' | 'rejected' | 'duplicate' }[];
+  dropped: {
+    note: string;
+    reason: 'unbacked' | 'invalid' | 'known' | 'rejected' | 'duplicate' | 'too_many';
+  }[];
 }
 
 /**
@@ -218,9 +231,10 @@ export function planNoteRules(
   const cards: NoteRuleCard[] = [];
   const solverRules: SolverRule[] = [];
   const dropped: NotesPlan['dropped'] = [];
+  let open = state.openKeys.size;
   const seen = new Set<string>();
   for (const item of output.rules) {
-    const noteRef = item.note.replace(/[[\]]/g, '').trim();
+    const noteRef = cleanRef(item.note);
     const note = context.notes.get(noteRef);
     if (!note) {
       dropped.push({ note: noteRef, reason: 'unbacked' });
@@ -270,6 +284,13 @@ export function planNoteRules(
     if (decided === 'rejected' || decided === 'accepted') {
       dropped.push({ note: noteRef, reason: decided === 'rejected' ? 'rejected' : 'known' });
       continue;
+    }
+    if (!state.openKeys.has(key)) {
+      if (open >= MAX_OPEN_NOTE_RULES) {
+        dropped.push({ note: noteRef, reason: 'too_many' });
+        continue;
+      }
+      open++;
     }
     if (resolved) solverRules.push(toSolverRule(draft, note.volunteerId));
     cards.push({

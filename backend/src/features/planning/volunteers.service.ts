@@ -9,13 +9,13 @@ import { recordActivity } from '../../activity/activity-log.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database, Transaction } from '../../db/database.js';
 import type { AssignmentRow, EventRow, VolunteerRow } from '../../db/schema/index.js';
+import { assertWritable } from '../events/event-status.js';
 import { checkPlacement } from './planning-rules.js';
 import {
   APPLICATION_LOGGED_VALUES,
   ASSIGNMENT_LOGGED_VALUES,
   assertKnownShifts,
   assertKnownTeam,
-  assertWritable,
   rethrowUnique,
 } from './planning.mappers.js';
 import { PlanningRepository, type ApplicationView } from './planning.repository.js';

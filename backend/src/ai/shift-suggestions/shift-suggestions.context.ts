@@ -5,7 +5,7 @@ import {
   brusselsDay,
   daysBetween,
   fromBrussels,
-} from '../../features/planning/brussels-time.js';
+} from '../../common/brussels-time.js';
 import type { Citation } from '../ai.types.js';
 import { describeBasis, headcount, STAFFING_CATALOGUE } from './staffing-catalogue.js';
 

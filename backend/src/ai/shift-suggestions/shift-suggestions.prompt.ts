@@ -1,3 +1,5 @@
+import { requestPrompt } from '../shared/request-prompt.js';
+
 /**
  * The shift-suggestion prompt ("Stel teams en shiften voor"). Bump the version on every change
  * and run `pnpm ai:eval`; runs and usage rows record which version produced them.
@@ -34,6 +36,8 @@ The organizer asked for something specific ([R] at the end of the context). This
 - Their request beats "Suggested before".
 - Keep the times they give, also when a shift runs past the window: the app cuts it to the event's hours and shows them.`;
 
-/** The system prompt for a run, with the request rules when the organizer asked for something. */
-export const shiftSuggestionsSystem = (hasRequest: boolean) =>
-  hasRequest ? SHIFT_SUGGESTIONS_SYSTEM + REQUEST_RULES : SHIFT_SUGGESTIONS_SYSTEM;
+export const shiftSuggestionsPrompt = requestPrompt(
+  SHIFT_SUGGESTIONS_PROMPT_VERSION,
+  SHIFT_SUGGESTIONS_SYSTEM,
+  REQUEST_RULES,
+);

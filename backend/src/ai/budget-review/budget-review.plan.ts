@@ -4,10 +4,12 @@ import type {
   BudgetLinePayload,
   Citation,
 } from '../ai.types.js';
+import { cleanRef, cleanRefs, resolveCites } from '../shared/cites.js';
+import { normalizeText } from '../shared/text.js';
 import { coversItem } from './budget-checklist.js';
 import type { BudgetReviewRecords } from './budget-review.context.js';
 import { richtprijsEstimate, scaleFromPrevious } from './budget-review.math.js';
-import type { BudgetReviewOutput } from './budget-review.schema.js';
+import type { BudgetReviewOutput } from './budget-review.output-schema.js';
 
 /** What the planner needs to know about the event right now. */
 export interface BudgetPlanState {
@@ -60,7 +62,7 @@ export const MAX_BUDGET_LINES = 15;
 /** The insight's key: one per event, replaced by every run. */
 export const INSIGHT_KEY = 'budget_insight';
 
-export const budgetLineKey = (title: string) => `budget_line:${normalize(title)}`;
+export const budgetLineKey = (title: string) => `budget_line:${normalizeText(title)}`;
 
 /**
  * Turns a model's output into the suggestions to save, applying every rule the model may miss:
@@ -83,27 +85,28 @@ export function planBudgetReview(
 ): BudgetPlan {
   const lines: PlannedBudgetLine[] = [];
   const dropped: BudgetDroppedItem[] = [];
-  const existing = new Set(state.existingTitles.map(normalize));
+  const existing = new Set(state.existingTitles.map(normalizeText));
   const seen = new Set<string>();
   const usedBases = new Set<string>();
 
   for (const item of [...fromVerdicts(output, records), ...output.lines]) {
     const title = item.title.trim().slice(0, 200);
     const key = budgetLineKey(title);
-    const citations = resolve(item.cites, refs);
-    const previous = item.amountRef ? records.previousLines.get(item.amountRef) : undefined;
-    const checklist = item.amountRef ? records.checklist.get(item.amountRef) : undefined;
+    const citations = resolveCites(item.cites, refs);
+    const amountRef = item.amountRef ? cleanRef(item.amountRef) : null;
+    const previous = amountRef ? records.previousLines.get(amountRef) : undefined;
+    const checklist = amountRef ? records.checklist.get(amountRef) : undefined;
 
     let reason: BudgetDroppedItem['reason'] | null = null;
     if (!citations || title.length === 0) reason = 'unbacked';
-    else if (existing.has(normalize(title))) reason = 'exists';
-    else if (previous && existing.has(normalize(previous.title))) reason = 'exists';
+    else if (existing.has(normalizeText(title))) reason = 'exists';
+    else if (previous && existing.has(normalizeText(previous.title))) reason = 'exists';
     // A checklist cost already in the budget, or already proposed, under another name.
     else if (checklist && state.existingTitles.some((t) => coversItem(t, checklist))) {
       reason = 'exists';
     } else if (checklist && lines.some((l) => coversItem(l.title, checklist))) {
       reason = 'duplicate';
-    } else if (seen.has(key) || (item.amountRef && usedBases.has(item.amountRef))) {
+    } else if (seen.has(key) || (amountRef && usedBases.has(amountRef))) {
       reason = 'duplicate';
     } else if (lines.length >= MAX_BUDGET_LINES) reason = 'too_many';
     if (reason || !citations) {
@@ -139,18 +142,18 @@ export function planBudgetReview(
         minCents: checklist.minCents,
         maxCents: checklist.maxCents,
       };
-    } else if (item.amountRef) {
+    } else if (amountRef) {
       dropped.push({ title: item.title, reason: 'amount_unbacked' });
     }
-    if (estimate && item.amountRef) {
-      usedBases.add(item.amountRef);
-      const basis = refs.get(item.amountRef);
+    if (estimate && amountRef) {
+      usedBases.add(amountRef);
+      const basis = refs.get(amountRef);
       if (basis && !citations.some((c) => c.type === basis.type && c.id === basis.id)) {
         citations.push(basis);
       }
     }
 
-    const taskRecord = item.taskRef ? (records.tasks.get(item.taskRef) ?? null) : null;
+    const taskRecord = item.taskRef ? (records.tasks.get(cleanRef(item.taskRef)) ?? null) : null;
     // A task that already has a budget line has its cost: never a second line for it.
     if (taskRecord?.hasBudgetLine) {
       dropped.push({ title: item.title, reason: 'exists' });
@@ -170,7 +173,7 @@ export function planBudgetReview(
     const payload: BudgetLinePayload = {
       type: item.type,
       title,
-      origin: originOf(estimate, task !== null, item.cites),
+      origin: originOf(estimate, task !== null, cleanRefs(item.cites)),
       estimate,
       labelIds,
       supplier,
@@ -214,30 +217,32 @@ type OutputLine = BudgetReviewOutput['lines'][number];
 function fromVerdicts(output: BudgetReviewOutput, records: BudgetReviewRecords): OutputLine[] {
   const lines: OutputLine[] = [];
   for (const verdict of output.previousLines) {
-    const previous = records.previousLines.get(verdict.ref);
+    const ref = cleanRef(verdict.ref);
+    const previous = records.previousLines.get(ref);
     if (!previous || !verdict.stillNeeded || verdict.coveredBy !== null) continue;
     lines.push({
       type: previous.type,
       title: verdict.title.trim() || previous.title,
       origin: 'previous_edition',
-      amountRef: verdict.ref,
+      amountRef: ref,
       taskRef: null,
       reason: verdict.reason,
-      cites: [verdict.ref],
+      cites: [ref],
     });
   }
   for (const verdict of output.checklist) {
-    if (!records.checklist.has(verdict.ref) || !verdict.applies || verdict.coveredBy !== null) {
+    const ref = cleanRef(verdict.ref);
+    if (!records.checklist.has(ref) || !verdict.applies || verdict.coveredBy !== null) {
       continue;
     }
     lines.push({
       type: 'expense',
-      title: verdict.title.trim() || records.checklist.get(verdict.ref)!.title,
+      title: verdict.title.trim() || records.checklist.get(ref)!.title,
       origin: 'checklist',
-      amountRef: verdict.ref,
+      amountRef: ref,
       taskRef: null,
       reason: verdict.reason,
-      cites: [verdict.ref, 'E'],
+      cites: [ref, 'E'],
     });
   }
   return lines;
@@ -259,13 +264,3 @@ function originOf(
   if (cites.includes('R')) return 'request';
   return estimate?.basis === 'richtprijs' ? 'checklist' : 'typical';
 }
-
-/** The cited records, or null when nothing is cited or any reference is unknown. */
-function resolve(cites: string[], refs: ReadonlyMap<string, Citation>): Citation[] | null {
-  const unique = [...new Set(cites)];
-  if (unique.length === 0) return null;
-  const citations = unique.map((ref) => refs.get(ref));
-  return citations.every((citation) => citation !== undefined) ? citations : null;
-}
-
-const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');

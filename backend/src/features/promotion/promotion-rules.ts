@@ -1,6 +1,6 @@
+import { brusselsDay, daysBetween, todayInBrussels } from '../../common/brussels-time.js';
 import type { LabelColor, PromotionAudience } from '../../db/schema/index.js';
 import { isReadOnly } from '../events/event-status.js';
-import { todayInBrussels } from '../profile/profile-rules.js';
 
 /**
  * Pure rules for the Promotie tab and Mila's promotion plan (docs/info.md §7.11). No database, so
@@ -106,7 +106,7 @@ export function promotionGuardFor(
     pitch: audience?.pitch ?? null,
     expectedAttendance: event.expectedAttendance,
     today: todayInBrussels(now),
-    eventStartDate: todayInBrussels(event.startsAt),
+    eventStartDate: brusselsDay(event.startsAt),
     readOnly: isReadOnly(event.status),
   });
 }
@@ -152,18 +152,4 @@ export function promotionMetric(
     accepted: suggestions.filter((s) => s.status === 'accepted').length,
     done: acceptedTaskStatuses.filter((status) => status === 'done').length,
   };
-}
-
-// ── Dates ──────────────────────────────────────────────────────────────────────────────────────
-
-/** Calendar days from `from` to `to`, both "YYYY-MM-DD". */
-export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-}
-
-/** `YYYY-MM-DD` plus `days`, as a calendar date. */
-export function addDays(date: string, days: number): string {
-  const result = new Date(`${date}T00:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result.toISOString().slice(0, 10);
 }

@@ -3,18 +3,16 @@ import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentEventAccess, OrgScoped, RequireEventAccess } from '../../authz/authz.decorators.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import { CurrentOrg, type OrgContext } from '../../authz/org-context.js';
-import { aiRunSchema } from '../ai.schemas.js';
+import { aiRunSchema, askMilaSchema, type AskMilaInput } from '../ai.api-schemas.js';
 import {
   acceptPromoActionsSchema,
-  requestPromotionPlanSchema,
   type AcceptPromoActionsInput,
-  type RequestPromotionPlanInput,
-} from './promotion-plan.schemas.js';
+} from './promotion-plan.api-schemas.js';
 import { PromotionPlanService } from './promotion-plan.service.js';
 
 /**
- * Mila's promotion plan on one event (docs/info.md §7.11). Rejecting an action and marking cards
- * seen go through the generic suggestion routes. Changes the event: 'manage'.
+ * Mila's promotion plan on one event (docs/info.md §7.11). Changes the event: 'manage'.
+ * Rejecting and the event's state and stream are the shared routes under /ai.
  */
 @ApiTags('ai')
 @OrgScoped()
@@ -22,7 +20,7 @@ import { PromotionPlanService } from './promotion-plan.service.js';
 export class PromotionPlanController {
   constructor(private readonly plans: PromotionPlanService) {}
 
-  /** Queues a plan run; the result arrives on the AI stream. 409 when the guards say no. */
+  /** Queues a plan; the result arrives on the stream. 409 when the guards say no. */
   @Post()
   @HttpCode(202)
   @RequireEventAccess('manage')
@@ -30,9 +28,9 @@ export class PromotionPlanController {
   request(
     @CurrentOrg() org: OrgContext,
     @CurrentEventAccess() access: EventAccess,
-    @Body({ schema: requestPromotionPlanSchema }) body: RequestPromotionPlanInput,
+    @Body({ schema: askMilaSchema }) body: AskMilaInput,
   ) {
-    return this.plans.request(org, access, body);
+    return this.plans.request(org, access, body.instruction);
   }
 
   @Post('accept')

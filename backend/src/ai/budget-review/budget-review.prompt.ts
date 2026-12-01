@@ -1,3 +1,5 @@
+import { requestPrompt } from '../shared/request-prompt.js';
+
 /**
  * The budget-review prompt ("Mila, bekijk mijn begroting"). Bump the version on every change and
  * run `pnpm ai:eval` before merging; runs and usage rows record which version produced them.
@@ -42,6 +44,8 @@ The organizer told you something to take into account ([R] at the end of the con
 - Everything else as usual.
 - Their words beat "Suggested before".`;
 
-/** The system prompt for a review, with the request rules when the organizer said something. */
-export const budgetReviewSystem = (hasRequest: boolean) =>
-  hasRequest ? BUDGET_REVIEW_SYSTEM + REQUEST_RULES : BUDGET_REVIEW_SYSTEM;
+export const budgetReviewPrompt = requestPrompt(
+  BUDGET_REVIEW_PROMPT_VERSION,
+  BUDGET_REVIEW_SYSTEM,
+  REQUEST_RULES,
+);

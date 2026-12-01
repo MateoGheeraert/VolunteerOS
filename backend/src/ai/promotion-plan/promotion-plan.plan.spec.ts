@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { Citation } from '../ai.types.js';
 import { PROMO_CATALOG, type PromoCatalogItem } from './promotion-catalog.js';
 import {
+  decidedActions,
+  excludedCatalogKeys,
   MAX_PROMO_ACTIONS,
   dueDateFor,
   planPromotionActions,
   type PromotionPlanState,
 } from './promotion-plan.plan.js';
-import type { PromotionPlanOutput } from './promotion-plan.schema.js';
+import type { PromotionPlanOutput } from './promotion-plan.output-schema.js';
 
 const item = (key: string) => PROMO_CATALOG.find((candidate) => candidate.key === key)!;
 const catalogRefs = new Map<string, PromoCatalogItem>([
@@ -31,7 +33,8 @@ const state = (overrides: Partial<PromotionPlanState> = {}): PromotionPlanState 
   availableCents: 30000,
   cheapMaxCents: 5000,
   existingTaskTitles: [],
-  decidedKeys: new Set(),
+  acceptedKeys: new Set(),
+  rejectedKeys: new Set(),
   ...overrides,
 });
 
@@ -50,6 +53,25 @@ const action = (overrides: Partial<Action> = {}): Action => ({
 });
 const plan = (actions: Action[], overrides: Partial<PromotionPlanState> = {}) =>
   planPromotionActions({ actions }, refs, catalogRefs, state(overrides));
+
+describe('decided actions', () => {
+  const rows = [
+    { dedupKey: 'promo:uitinvlaanderen', status: 'accepted' },
+    { dedupKey: 'promo:posters-local-shops', status: 'rejected' },
+    { dedupKey: 'promo:task:task-old-1', status: 'rejected' },
+    { dedupKey: 'promo:local-paid-social', status: 'pending' },
+  ];
+
+  it('hides them from the catalogue; a request opens the rejected ones up again', () => {
+    const decided = decidedActions(rows);
+    expect([...decided.acceptedKeys]).toEqual(['promo:uitinvlaanderen']);
+    expect([...excludedCatalogKeys(decided, false)]).toEqual([
+      'uitinvlaanderen',
+      'posters-local-shops',
+    ]);
+    expect([...excludedCatalogKeys(decided, true)]).toEqual(['uitinvlaanderen']);
+  });
+});
 
 describe('planPromotionActions', () => {
   it('turns a cited action into a pending promo suggestion', () => {
@@ -106,11 +128,35 @@ describe('planPromotionActions', () => {
       ],
       {
         existingTaskTitles: ['Facebook-evenement aanmaken'],
-        decidedKeys: new Set(['promo:uitinvlaanderen']),
+        rejectedKeys: new Set(['promo:uitinvlaanderen']),
       },
     );
     expect(result.suggestions.map((s) => s.title)).toEqual(['Affiches']);
     expect(result.dropped.map((d) => d.reason)).toEqual(['exists', 'decided', 'duplicate']);
+  });
+
+  it('brings a rejected action back only when the organizer asks for it, never an accepted one', () => {
+    const rejected = { rejectedKeys: new Set(['promo:posters-local-shops']) };
+    const withRequest = new Map([
+      ...refs,
+      ['R', { type: 'request', id: 'event-1', label: 'toch affiches' }] as const,
+    ]);
+    const actions = [action({ cites: ['C1', 'R'] })];
+    const asked = planPromotionActions({ actions }, withRequest, catalogRefs, state(rejected));
+    expect(asked.suggestions).toMatchObject([
+      {
+        dedupKey: 'promo:posters-local-shops',
+        citations: [{ type: 'catalog' }, { type: 'request' }],
+      },
+    ]);
+
+    // Without a request there is nothing to cite, and without citing it, it stays rejected.
+    expect(plan(actions, rejected).dropped).toMatchObject([{ reason: 'unbacked' }]);
+    expect(plan([action()], rejected).dropped).toMatchObject([{ reason: 'decided' }]);
+    const accepted = state({ acceptedKeys: rejected.rejectedKeys });
+    expect(
+      planPromotionActions({ actions }, withRequest, catalogRefs, accepted).dropped,
+    ).toMatchObject([{ reason: 'decided' }]);
   });
 
   it('drops an action without a title', () => {

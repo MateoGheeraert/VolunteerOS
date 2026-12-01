@@ -1,13 +1,15 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
-import { AI_MODEL_RESOLVER, type AiModelResolver } from '../../ai/ai-models.js';
+import { AiAvailability } from '../../ai/availability/ai-availability.js';
+import { AiRunsService, toRunDto } from '../../ai/runs/ai-runs.service.js';
+import { AiSuggestionsRepository } from '../../ai/suggestions/ai-suggestions.repository.js';
 import { toSuggestionDto } from '../../ai/suggestions/ai-suggestions.service.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database } from '../../db/database.js';
 import type { EventAudienceRow } from '../../db/schema/index.js';
-import { isReadOnly } from '../events/event-status.js';
+import { assertWritable } from '../events/event-status.js';
 import { canSeeTask } from '../tasks/task-rules.js';
 import type { CreateTaskInput, TaskDto } from '../tasks/tasks.schemas.js';
 import { TasksService } from '../tasks/tasks.service.js';
@@ -38,7 +40,9 @@ export class PromotionService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly promotion: PromotionRepository,
-    @Inject(AI_MODEL_RESOLVER) private readonly ai: AiModelResolver,
+    private readonly ai: AiAvailability,
+    private readonly runs: AiRunsService,
+    private readonly suggestions: AiSuggestionsRepository,
     private readonly tasks: TasksService,
   ) {}
 
@@ -47,8 +51,8 @@ export class PromotionService {
     const [audienceRow, tasks, suggestions, run] = await Promise.all([
       this.promotion.findAudience(event.id),
       this.promotion.listPromotionTasks(event.id),
-      this.promotion.listPromoSuggestions(event.id),
-      canManage ? this.promotion.latestPromotionRun(event.id) : Promise.resolve(undefined),
+      this.suggestions.listOfKind(event.id, 'promo_action'),
+      canManage ? this.runs.latest(event.id, 'promotion_plan') : Promise.resolve(undefined),
     ]);
     const audience = audienceRow ? toAudienceDto(audienceRow) : EMPTY_AUDIENCE;
     const accepted = suggestions.filter((row) => row.status === 'accepted');
@@ -85,13 +89,7 @@ export class PromotionService {
       mila: canManage
         ? {
             enabled: this.ai.enabled,
-            run: run
-              ? {
-                  status: run.status,
-                  createdAt: run.createdAt.toISOString(),
-                  instruction: run.instruction,
-                }
-              : null,
+            run: run ? { ...toRunDto(run), instruction: run.instruction } : null,
             suggestions: suggestions.filter((row) => row.status === 'pending').map(toSuggestionDto),
           }
         : null,
@@ -103,9 +101,7 @@ export class PromotionService {
    * created when the event has none yet), so it shows on the timeline and Mila plans around it.
    */
   async createTask(org: OrgContext, access: EventAccess, input: CreateTaskInput): Promise<TaskDto> {
-    if (isReadOnly(access.event.status)) {
-      throw new ConflictException('An archived event cannot be changed');
-    }
+    assertWritable(access.event);
     const promotionLabel = await this.promotion.ensurePromotionLabel(org, access.event.id);
     return this.tasks.create(org, access, {
       ...input,
@@ -120,9 +116,7 @@ export class PromotionService {
     input: UpdateAudienceInput,
   ): Promise<AudienceDto> {
     const eventId = access.event.id;
-    if (isReadOnly(access.event.status)) {
-      throw new ConflictException('An archived event cannot be changed');
-    }
+    assertWritable(access.event);
     const before = await this.promotion.findAudience(eventId);
     const saved = await this.db.transaction(async (tx) => {
       const row = await this.promotion.upsertAudience(tx, eventId, {

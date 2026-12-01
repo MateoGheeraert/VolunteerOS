@@ -1,35 +1,25 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq } from 'drizzle-orm';
-import type { Database } from '../../db/database.js';
-import { event, type AiRunRow, type EventRow } from '../../db/schema/index.js';
-import { notDeleted } from '../../db/soft-delete.js';
-import { allocate, type SolverRule } from '../../features/planning/allocation.js';
+import type { Transaction } from '../../db/database.js';
 import { PlanningRuleService } from '../../features/planning/planning-rule.service.js';
 import { PlanningRepository } from '../../features/planning/planning.repository.js';
-import { LiveUpdatesService } from '../../jobs/live-updates.service.js';
-import { AiClient } from '../ai-client.service.js';
-import { AllocationInputs } from './allocation-inputs.service.js';
-import {
-  planningRulePayloadSchema,
-  type AllocationPayload,
-} from '../planning/planning-payloads.js';
-import { buildNotesContext } from '../rule-drafts/rule-drafts.context.js';
-import {
-  planNoteRules,
-  ruleKey,
-  toSolverRule,
-  type NotesPlan,
-} from '../rule-drafts/rule-drafts.plan.js';
+import { AiUnavailableError } from '../generate-structured.js';
+import { buildNotesContext, type NotesContext } from '../rule-drafts/rule-drafts.context.js';
+import { notesOutputSchema, type NotesOutput } from '../rule-drafts/rule-drafts.output-schema.js';
+import { planNoteRules, ruleKey, type NotesPlan } from '../rule-drafts/rule-drafts.plan.js';
 import { NOTES_PROMPT_VERSION, NOTES_SYSTEM } from '../rule-drafts/rule-drafts.prompt.js';
-import { notesOutputSchema } from '../rule-drafts/rule-drafts.schema.js';
+import type { Ask, FeatureRunner, RunContext } from '../runs/feature-runner.js';
+import { OUTPUT_LANGUAGE } from '../runs/run-context.js';
 import { AiSuggestionsRepository } from '../suggestions/ai-suggestions.repository.js';
-import { EventGoneError } from '../task-suggestions/task-suggestions.runner.js';
+import { AllocationInputs } from './allocation-inputs.service.js';
+import { planAllocation, waitingNoteRules } from './allocation.plan.js';
 
-const OUTPUT_LANGUAGE = 'nl-BE';
+interface Loaded {
+  /** The prompt over the volunteers' notes; null when nobody wrote one. */
+  notes: NotesContext | null;
+}
 
-/** The model that read the notes; when nobody wrote one, no model is called. */
-const NO_MODEL = 'none';
+/** What Mila read in the notes; null when there were none, or no model could read them. */
+type Output = NotesOutput | null;
 
 /**
  * Carries out "Laat Mila verdelen" (docs/info.md §7.7.1 C):
@@ -40,164 +30,92 @@ const NO_MODEL = 'none';
  *    replaces the previous open proposal.
  */
 @Injectable()
-export class AllocationRunner {
+export class AllocationRunner implements FeatureRunner<Loaded, Output> {
   private readonly logger = new Logger(AllocationRunner.name);
 
   constructor(
-    @InjectDrizzle() private readonly db: Database,
-    private readonly ai: AiClient,
     private readonly planning: PlanningRepository,
     private readonly rules: PlanningRuleService,
     private readonly suggestions: AiSuggestionsRepository,
-    private readonly live: LiveUpdatesService,
     private readonly inputs: AllocationInputs,
   ) {}
 
-  async run(run: AiRunRow): Promise<{ model: string; promptVersion: string }> {
-    const current = await this.findEvent(run.organizationId, run.eventId);
-    if (!current) throw new EventGoneError();
-
-    const [teams, applications, earlierCards] = await Promise.all([
-      this.planning.listTeams(current.id),
-      this.planning.listApplications(current.id),
-      this.suggestions.listForEvent(current.id, ['planning_rule'], 500),
+  async load({ event }: RunContext): Promise<Loaded> {
+    const [teams, applications] = await Promise.all([
+      this.planning.listTeams(event.id),
+      this.planning.listApplications(event.id),
     ]);
-    const volunteerIds = applications.map((a) => a.volunteerId);
-    const confirmed = await this.rules.rulesFor(
-      this.db,
-      run.organizationId,
-      current.id,
-      volunteerIds,
-    );
-
-    // 1. The notes.
     const notes = applications
       .filter((a) => a.notes?.trim())
       .map((a) => ({ applicationId: a.id, volunteerId: a.volunteerId, text: a.notes! }));
-    let notesPlan: NotesPlan = { cards: [], solverRules: [], dropped: [] };
-    let model: string = NO_MODEL;
-    if (notes.length > 0) {
-      const context = buildNotesContext({
+    if (notes.length === 0) return { notes: null };
+    return {
+      notes: buildNotesContext({
         language: OUTPUT_LANGUAGE,
-        event: { name: current.name },
+        event: { name: event.name },
         teams,
         volunteers: applications.map((a) => ({ volunteerId: a.volunteerId, name: a.name })),
         notes,
-      });
-      const result = await this.ai.generate({
-        run,
-        feature: 'allocation',
+      }),
+    };
+  }
+
+  async generate(ask: Ask, { notes }: Loaded, { run }: RunContext): Promise<Output> {
+    if (!notes) return null;
+    try {
+      return await ask({
         promptVersion: NOTES_PROMPT_VERSION,
         schema: notesOutputSchema,
         system: NOTES_SYSTEM,
-        prompt: context.prompt,
+        prompt: notes.prompt,
       });
-      model = result.model;
-      notesPlan = planNoteRules(result.output, context, {
+    } catch (error) {
+      // The solver doesn't need the model: without the notes the proposal still helps.
+      if (!(error instanceof AiUnavailableError)) throw error;
+      this.logger.warn(`Run ${run.id} could not read the notes: ${error.message}`);
+      return null;
+    }
+  }
+
+  async persist(
+    tx: Transaction,
+    { run, event, owner }: RunContext,
+    { notes }: Loaded,
+    output: Output,
+  ) {
+    // Every card, decided or open: the planner must know them all.
+    const cards = await this.suggestions.listOfKind(event.id, 'planning_rule', tx);
+    let notesPlan: NotesPlan = { cards: [], solverRules: [], dropped: [] };
+    if (notes && output) {
+      const volunteerIds = [...notes.people.values()].map((person) => person.volunteerId);
+      const confirmed = await this.rules.rulesFor(tx, run.organizationId, event.id, volunteerIds);
+      notesPlan = planNoteRules(output, notes, {
         existingRuleKeys: new Set(confirmed.map(ruleKey)),
-        decidedCards: new Map(earlierCards.map((row) => [row.dedupKey, row.status])),
+        decidedCards: new Map(cards.map((row) => [row.dedupKey, row.status])),
+        openKeys: new Set(
+          cards.filter((row) => row.status === 'pending').map((row) => row.dedupKey),
+        ),
       });
-      if (notesPlan.dropped.length > 0) {
-        this.logger.log(`Run ${run.id} dropped ${JSON.stringify(notesPlan.dropped)}`);
-      }
     }
     // Note rules still waiting from earlier runs apply too, until the organizer decides.
-    const waiting: SolverRule[] = [];
-    for (const row of earlierCards) {
-      if (row.status !== 'pending' || notesPlan.cards.some((c) => c.dedupKey === row.dedupKey)) {
-        continue;
-      }
-      const parsed = planningRulePayloadSchema.safeParse(row.payload);
-      if (!parsed.success) continue;
-      const { person, other } = parsed.data;
-      if (!person.volunteerId || (other && !other.volunteerId)) continue;
-      waiting.push(toSolverRule(parsed.data, person.volunteerId));
-    }
-
-    // 2. The solver, on the board as it is now, with the notes' rules on top.
-    const fresh = (await this.findEvent(run.organizationId, current.id)) ?? current;
-    const input = await this.inputs.load(run.organizationId, fresh);
-    const solverRules: SolverRule[] = [...input.rules, ...notesPlan.solverRules, ...waiting];
-    const { shifts: solverShifts, assignments } = input;
-    const openBefore = solverShifts.reduce(
-      (sum, s) =>
-        sum + Math.max(0, s.capacity - assignments.filter((a) => a.shiftId === s.id).length),
-      0,
+    const waiting = waitingNoteRules(cards, new Set(notesPlan.cards.map((card) => card.dedupKey)));
+    const plan = planAllocation(
+      await this.inputs.load(run.organizationId, event, tx),
+      [...notesPlan.solverRules, ...waiting],
+      notes !== null && output === null,
     );
-    const result = allocate({ ...input, rules: solverRules });
 
-    // 3. Save the proposal and the note cards.
-    const payload: AllocationPayload = {
-      placements: result.placements,
-      gaps: result.gaps,
-      unplaced: result.unplaced,
-      proposed: result.placements.length,
-      accepted: 0,
-      rulesApplied: solverRules.length,
-      rulesFromNotes: notesPlan.solverRules.length + waiting.length,
-    };
-    await this.db.transaction(async (tx) => {
-      const open = (await this.suggestions.listPending(fresh.id)).filter(
-        (row) => row.kind === 'allocation',
-      );
-      await this.suggestions.dismissStale(
-        tx,
-        fresh.id,
-        open.map((row) => row.dedupKey),
-      );
-      await this.suggestions.upsert(tx, [
-        ...notesPlan.cards.map((card) => ({
-          ...card,
-          organizationId: run.organizationId,
-          eventId: fresh.id,
-          runId: run.id,
-        })),
-        {
-          kind: 'allocation',
-          dedupKey: `allocation:${run.id}`,
-          title: `Voorstel: ${payload.proposed} ${payload.proposed === 1 ? 'plaats' : 'plaatsen'}`,
-          explanation: explain(payload, openBefore),
-          payload,
-          citations: [],
-          organizationId: run.organizationId,
-          eventId: fresh.id,
-          runId: run.id,
-        },
-      ]);
-      await this.live.publish(tx, { type: 'ai_suggestions', eventId: fresh.id });
-    });
-
-    return { model, promptVersion: NOTES_PROMPT_VERSION };
+    await this.suggestions.dismissPending(tx, event.id, ['allocation']);
+    await this.suggestions.upsert(tx, [
+      ...notesPlan.cards.map((card) => ({ ...card, ...owner })),
+      {
+        kind: 'allocation',
+        dedupKey: `allocation:${run.id}`,
+        citations: [],
+        ...plan,
+        ...owner,
+      },
+    ]);
+    return notesPlan.dropped;
   }
-
-  private async findEvent(organizationId: string, eventId: string): Promise<EventRow | undefined> {
-    const [row] = await this.db
-      .select()
-      .from(event)
-      .where(
-        and(eq(event.id, eventId), eq(event.organizationId, organizationId), notDeleted(event)),
-      )
-      .limit(1);
-    return row;
-  }
-}
-
-/** Mila's summary in her voice; the board lists each gap with its reason. */
-function explain(payload: AllocationPayload, openBefore: number): string {
-  if (openBefore === 0) return 'Alle plaatsen zijn al ingevuld: ik heb niets meer te verdelen.';
-  const open = payload.gaps.reduce((sum, gap) => sum + gap.missing, 0);
-  const parts = [
-    payload.proposed === 0
-      ? `Ik vond niemand meer voor de ${openBefore} open plaatsen.`
-      : `Ik stel ${payload.proposed} van de ${openBefore} open plaatsen voor.`,
-  ];
-  if (payload.proposed > 0 && open > 0) {
-    parts.push(`${open} ${open === 1 ? 'plaats blijft' : 'plaatsen blijven'} open.`);
-  }
-  if (payload.rulesFromNotes > 0) {
-    parts.push(
-      `Ik hield rekening met ${payload.rulesFromNotes} ${payload.rulesFromNotes === 1 ? 'ding' : 'dingen'} uit de notities.`,
-    );
-  }
-  return parts.join(' ');
 }

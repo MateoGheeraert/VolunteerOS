@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database } from '../../db/database.js';
-import type { AiMemoryDto } from '../ai.schemas.js';
+import type { AiMemoryDto } from '../ai.api-schemas.js';
 import { AiSuggestionsRepository } from './ai-suggestions.repository.js';
 
 /**

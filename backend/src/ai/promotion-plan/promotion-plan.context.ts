@@ -1,6 +1,8 @@
 import type { PromotionAudience } from '../../db/schema/index.js';
-import { daysBetween, type SizeBand } from '../../features/promotion/promotion-rules.js';
+import { daysBetween } from '../../common/brussels-time.js';
+import type { SizeBand } from '../../features/promotion/promotion-rules.js';
 import type { Citation } from '../ai.types.js';
+import { shortEuro } from '../shared/text.js';
 import type { PromoCatalogItem } from './promotion-catalog.js';
 
 /** How the prompt names each audience: the words the organizer picked them by. */
@@ -91,8 +93,6 @@ export interface PromotionPlanContext {
   catalogRefs: Map<string, PromoCatalogItem>;
 }
 
-const euros = (cents: number) => `€${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
-
 /**
  * The run's prompt: the event, its Publiek, the catalogue actions that fit, and last year's
  * promotion as numbered records. The model cites the references (C2, P1); ids stay on the server.
@@ -134,7 +134,7 @@ export function buildPromotionPlanContext(input: PromotionPlanContextInput): Pro
   if (audience.region) lines.push(`region: ${audience.region}`);
   if (audience.entryPriceCents !== null) {
     lines.push(
-      `entry: ${audience.entryPriceCents === 0 ? 'free' : euros(audience.entryPriceCents)}`,
+      `entry: ${audience.entryPriceCents === 0 ? 'free' : shortEuro(audience.entryPriceCents)}`,
     );
   }
   lines.push(audience.pitch ? `pitch: ${audience.pitch}` : 'pitch: not filled in');
@@ -142,10 +142,12 @@ export function buildPromotionPlanContext(input: PromotionPlanContextInput): Pro
 
   lines.push('Promotion budget:');
   if (input.budget.budgetCents === null || input.budget.availableCents === null) {
-    lines.push(`none set: only free or cheap actions, at most ${euros(input.cheapMaxCents)} each.`);
+    lines.push(
+      `none set: only free or cheap actions, at most ${shortEuro(input.cheapMaxCents)} each.`,
+    );
   } else {
     lines.push(
-      `budget ${euros(input.budget.budgetCents)}, already spent or planned ${euros(input.budget.spentCents)}, available ${euros(input.budget.availableCents)} for all actions together.`,
+      `budget ${shortEuro(input.budget.budgetCents)}, already spent or planned ${shortEuro(input.budget.spentCents)}, available ${shortEuro(input.budget.availableCents)} for all actions together.`,
     );
   }
   lines.push('');
@@ -156,7 +158,9 @@ export function buildPromotionPlanContext(input: PromotionPlanContextInput): Pro
     refs.set(ref, { type: 'catalog', id: item.key, label: item.title });
     catalogRefs.set(ref, item);
     const cost =
-      item.costMaxCents === 0 ? 'free' : `${euros(item.costMinCents)}–${euros(item.costMaxCents)}`;
+      item.costMaxCents === 0
+        ? 'free'
+        : `${shortEuro(item.costMinCents)}–${shortEuro(item.costMaxCents)}`;
     const audiences = item.audiences.length
       ? item.audiences.map((a) => AUDIENCE_NAMES[a]).join(', ')
       : 'everyone';
@@ -228,7 +232,8 @@ export function buildPromotionPlanContext(input: PromotionPlanContextInput): Pro
   }
 
   if (input.instruction) {
-    lines.push(`The organizer asks: "${input.instruction}"`);
+    refs.set('R', { type: 'request', id: event.id, label: input.instruction.slice(0, 80) });
+    lines.push(`[R] The organizer asks: "${input.instruction}"`);
   }
 
   return { prompt: lines.join('\n').trim(), refs, catalogRefs };
@@ -236,8 +241,8 @@ export function buildPromotionPlanContext(input: PromotionPlanContextInput): Pro
 
 function budgetLine(line: PromotionBudgetLineInput): string {
   const amounts = [
-    line.estimatedCents !== null ? `estimated ${euros(line.estimatedCents)}` : null,
-    line.actualCents !== null ? `actual ${euros(line.actualCents)}` : null,
+    line.estimatedCents !== null ? `estimated ${shortEuro(line.estimatedCents)}` : null,
+    line.actualCents !== null ? `actual ${shortEuro(line.actualCents)}` : null,
   ].filter(Boolean);
   const parts = [line.title, ...amounts];
   if (line.notes) parts.push(`note: ${line.notes}`);

@@ -7,9 +7,16 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
+import {
+  PLANNING_CARD_KINDS,
+  stalePlanningCards,
+} from '../../ai/shift-suggestions/shift-suggestions.stale.js';
+import { AiSuggestionsRepository } from '../../ai/suggestions/ai-suggestions.repository.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database, Transaction } from '../../db/database.js';
 import type { EventRow, ShiftRow, TeamRow } from '../../db/schema/index.js';
+import { LiveUpdatesService } from '../../jobs/live-updates.service.js';
+import { assertWritable } from '../events/event-status.js';
 import { toEventDto } from '../events/events.service.js';
 import type { EventDto } from '../events/events.schemas.js';
 import {
@@ -22,7 +29,6 @@ import {
 import {
   APPLICATION_LOGGED_VALUES,
   ASSIGNMENT_LOGGED_VALUES,
-  assertWritable,
   assignmentIssues,
   confirmedSchedule,
   REGISTRATION_LOGGED_VALUES,
@@ -58,6 +64,8 @@ export class PlanningService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly planning: PlanningRepository,
+    private readonly suggestions: AiSuggestionsRepository,
+    private readonly live: LiveUpdatesService,
   ) {}
 
   /** Everything the board shows, with coverage and the issues to flag. */
@@ -103,9 +111,11 @@ export class PlanningService {
   // ── Teams ────────────────────────────────────────────────────────────────────────────────────
 
   async createTeam(org: OrgContext, event: EventRow, input: CreateTeamInput): Promise<TeamDto> {
-    const row = await this.db.transaction((tx) =>
-      this.createTeamInTransaction(tx, org, event, input),
-    );
+    const row = await this.db.transaction(async (tx) => {
+      const created = await this.createTeamInTransaction(tx, org, event, input);
+      await this.closeStaleCards(tx, event.id);
+      return created;
+    });
     return toTeamDto(row);
   }
 
@@ -165,6 +175,7 @@ export class PlanningService {
           eventId: event.id,
           values: TEAM_LOGGED_VALUES,
         });
+        await this.closeStaleCards(tx, event.id);
         return updated;
       })
       .catch((error: unknown) => rethrowUnique(error, 'team_event_name_uidx', TEAM_NAME_TAKEN));
@@ -200,7 +211,27 @@ export class PlanningService {
           values: APPLICATION_LOGGED_VALUES,
         });
       }
+      await this.closeStaleCards(tx, event.id);
     });
+  }
+
+  /**
+   * Closes Mila's open team and shift cards whose cause went away with this change: they would
+   * show nowhere, and hold up adding the others.
+   */
+  async closeStaleCards(tx: Transaction, eventId: string): Promise<void> {
+    const cards = (await this.suggestions.listPending(eventId, tx)).filter((row) =>
+      PLANNING_CARD_KINDS.includes(row.kind),
+    );
+    if (cards.length === 0) return;
+    const stale = stalePlanningCards(
+      cards,
+      await this.planning.listTeams(eventId, tx),
+      await this.planning.listShifts(eventId, tx),
+    );
+    if ((await this.suggestions.dismissStale(tx, eventId, stale)) > 0) {
+      await this.live.publish(tx, { type: 'ai_suggestions', eventId });
+    }
   }
 
   private async findTeam(eventId: string, teamId: string) {
@@ -212,9 +243,11 @@ export class PlanningService {
   // ── Shifts ───────────────────────────────────────────────────────────────────────────────────
 
   async createShift(org: OrgContext, event: EventRow, input: CreateShiftInput): Promise<ShiftDto> {
-    const row = await this.db.transaction((tx) =>
-      this.createShiftInTransaction(tx, org, event, input),
-    );
+    const row = await this.db.transaction(async (tx) => {
+      const created = await this.createShiftInTransaction(tx, org, event, input);
+      await this.closeStaleCards(tx, event.id);
+      return created;
+    });
     return toShiftDto(row, []);
   }
 
@@ -290,6 +323,7 @@ export class PlanningService {
         eventId: event.id,
         values: SHIFT_LOGGED_VALUES,
       });
+      await this.closeStaleCards(tx, event.id);
       return updated;
     });
     return toShiftDto(row, await this.planning.listAssignments(event.id));
@@ -321,7 +355,10 @@ export class PlanningService {
     assertWritable(event);
     const current = await this.planning.findShift(event.id, shiftId);
     if (!current) throw new NotFoundException('Shift not found');
-    await this.db.transaction((tx) => this.removeShiftsIn(tx, org, event, [current], confirmed));
+    await this.db.transaction(async (tx) => {
+      await this.removeShiftsIn(tx, org, event, [current], confirmed);
+      await this.closeStaleCards(tx, event.id);
+    });
   }
 
   /**

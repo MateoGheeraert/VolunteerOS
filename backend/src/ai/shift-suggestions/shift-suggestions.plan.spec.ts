@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildShiftSuggestionContext, moveShift } from './shift-suggestions.context.js';
 import { planShiftSuggestions, toSlot } from './shift-suggestions.plan.js';
-import type { ShiftSuggestionOutput } from './shift-suggestions.schema.js';
+import type { ShiftSuggestionOutput } from './shift-suggestions.output-schema.js';
 import { headcount, STAFFING_CATALOGUE } from './staffing-catalogue.js';
 
 // 19 December 2026, Brussels winter time (UTC+1).
@@ -256,6 +256,16 @@ describe('planShiftSuggestions', () => {
       title: 'Bar 17:00–22:00: 4 → 6',
       payload: { type: 'capacity', shiftId: ids(11), fromCapacity: 4, capacity: 6 },
     });
+  });
+
+  it('reads references copied with their brackets', () => {
+    const base = { day: null, start: null, end: null, reason: '', cites: ['[E]'] };
+    const result = plan(
+      output({
+        changes: [{ ...base, team: '[T1]', type: 'capacity', shift: '[S1]', capacity: 6 }],
+      }),
+    );
+    expect(result.cards[0]).toMatchObject({ dedupKey: `shift:capacity:${ids(11)}:6` });
   });
 
   it('drops a change that changes nothing or names another team’s shift', () => {

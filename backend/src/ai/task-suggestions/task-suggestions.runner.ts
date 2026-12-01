@@ -1,15 +1,22 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq } from 'drizzle-orm';
-import type { Database } from '../../db/database.js';
-import { event, task, type AiRunRow, type EventRow } from '../../db/schema/index.js';
+import { brusselsDay } from '../../common/brussels-time.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
+import { task, type AiMemoryRow } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
-import { LiveUpdatesService } from '../../jobs/live-updates.service.js';
-import { AiClient } from '../ai-client.service.js';
 import { AI_EVENT_FIELDS, questionAnswerSchema } from '../ai.types.js';
-import { todayInBrussels as brusselsDate } from '../../features/profile/profile-rules.js';
+import type { Ask, FeatureRunner, RunContext } from '../runs/feature-runner.js';
+import { eventForPrompt, OUTPUT_LANGUAGE } from '../runs/run-context.js';
 import { AiSuggestionsRepository } from '../suggestions/ai-suggestions.repository.js';
-import { buildTaskSuggestionContext } from './task-suggestions.context.js';
+import {
+  buildTaskSuggestionContext,
+  type TaskSuggestionContext,
+} from './task-suggestions.context.js';
+import {
+  taskSuggestionOutputSchema,
+  type TaskSuggestionOutput,
+} from './task-suggestions.output-schema.js';
 import {
   planTaskSuggestions,
   staleSuggestionKeys,
@@ -19,72 +26,49 @@ import {
   TASK_SUGGESTIONS_PROMPT_VERSION,
   TASK_SUGGESTIONS_SYSTEM,
 } from './task-suggestions.prompt.js';
-import { taskSuggestionOutputSchema } from './task-suggestions.schema.js';
 
-/** The organizations are Flemish; a per-organization setting comes later. */
-const OUTPUT_LANGUAGE = 'nl-BE';
+interface Loaded extends TaskSuggestionContext {
+  memories: AiMemoryRow[];
+}
 
 /**
- * Carries out one task-suggestion run: gathers the event's context, asks the model, applies the
- * planner's rules and saves the result in one transaction.
+ * What tasks the event still misses, from its previous edition, its tasks and what Mila remembers.
+ * New suggestions are added to the open ones; those whose cause went away are closed.
  */
 @Injectable()
-export class TaskSuggestionsRunner {
-  private readonly logger = new Logger(TaskSuggestionsRunner.name);
-
+export class TaskSuggestionsRunner implements FeatureRunner<Loaded, TaskSuggestionOutput> {
   constructor(
     @InjectDrizzle() private readonly db: Database,
-    private readonly ai: AiClient,
     private readonly suggestions: AiSuggestionsRepository,
-    private readonly live: LiveUpdatesService,
   ) {}
 
-  /** Returns the model and prompt version that produced the result. */
-  async run(run: AiRunRow): Promise<{ model: string; promptVersion: string }> {
-    const current = await this.findEvent(run.organizationId, run.eventId);
-    if (!current) throw new EventGoneError();
-    const previous = current.previousEditionId
-      ? await this.findEvent(run.organizationId, current.previousEditionId)
-      : undefined;
-
+  async load({ run, event, previousEdition, today }: RunContext): Promise<Loaded> {
     // Once, on the event's first run: later runs must not bring back memories an admin deleted.
-    if (previous && run.trigger === 'event_created') {
+    if (previousEdition && run.trigger === 'event_created') {
       await this.suggestions.copyEditionMemories(
         this.db,
         run.organizationId,
-        previous.id,
-        current.id,
+        previousEdition.id,
+        event.id,
       );
     }
-
     const [currentTasks, previousTasks, memories, earlier] = await Promise.all([
-      this.listTasks(current.id),
-      previous ? this.listTasks(previous.id) : Promise.resolve([]),
-      this.suggestions.listMemoriesFor(run.organizationId, current.id),
-      this.suggestions.listForEvent(current.id, ['task_suggestion', 'question', 'update_event']),
+      this.listTasks(event.id),
+      previousEdition ? this.listTasks(previousEdition.id) : Promise.resolve([]),
+      this.suggestions.listMemoriesFor(run.organizationId, event.id),
+      this.suggestions.listForEvent(event.id, ['task_suggestion', 'question', 'update_event']),
     ]);
-
-    const today = brusselsDate(new Date());
-    const { prompt, refs } = buildTaskSuggestionContext({
+    const context = buildTaskSuggestionContext({
       language: OUTPUT_LANGUAGE,
       today,
-      event: {
-        id: current.id,
-        name: current.name,
-        eventType: current.eventType,
-        description: current.description,
-        location: current.location,
-        startDate: brusselsDate(current.startsAt),
-        endDate: brusselsDate(current.endsAt),
-        expectedAttendance: current.expectedAttendance,
-      },
-      previousEdition: previous
+      event: eventForPrompt(event),
+      previousEdition: previousEdition
         ? {
-            id: previous.id,
-            name: previous.name,
-            startDate: brusselsDate(previous.startsAt),
-            actualAttendance: previous.actualAttendance,
-            retrospective: previous.retrospective,
+            id: previousEdition.id,
+            name: previousEdition.name,
+            startDate: brusselsDay(previousEdition.startsAt),
+            actualAttendance: previousEdition.actualAttendance,
+            retrospective: previousEdition.retrospective,
             tasks: previousTasks,
           }
         : null,
@@ -105,85 +89,85 @@ export class TaskSuggestionsRunner {
         .filter((row) => row.kind === 'task_suggestion')
         .map((row) => ({ title: row.title, status: row.status })),
     });
+    return { ...context, memories };
+  }
 
-    const result = await this.ai.generate({
-      run,
-      feature: 'task_suggestions',
+  generate(ask: Ask, { prompt }: Loaded): Promise<TaskSuggestionOutput> {
+    return ask({
       promptVersion: TASK_SUGGESTIONS_PROMPT_VERSION,
       schema: taskSuggestionOutputSchema,
       system: TASK_SUGGESTIONS_SYSTEM,
       prompt,
     });
+  }
 
-    // Plan against the event as it is now: the organizer may have changed it during the call.
-    const fresh = (await this.findEvent(run.organizationId, current.id)) ?? current;
-    const state: PlanState = {
-      eventStartDate: brusselsDate(fresh.startsAt),
-      today,
-      existingTaskTitles: (await this.listTasks(fresh.id)).map((row) => row.title),
+  async persist(
+    tx: Transaction,
+    { event, today, owner }: RunContext,
+    { refs, memories }: Loaded,
+    output: TaskSuggestionOutput,
+  ) {
+    const [tasks, pending] = [
+      await this.listTasks(event.id, tx),
+      await this.suggestions.listPending(event.id, tx),
+    ];
+    const current = {
+      existingTaskTitles: tasks.map((row) => row.title),
       emptyEventFields: AI_EVENT_FIELDS.filter(
-        (field) => fresh[field] === null || fresh[field] === '',
+        (field) => event[field] === null || event[field] === '',
       ),
-      openQuestionCount: (await this.suggestions.listPending(fresh.id)).filter(
-        (row) => row.kind === 'question',
-      ).length,
+    };
+    const stale = new Set(
+      staleSuggestionKeys(
+        pending.map((row) => row.dedupKey),
+        current,
+      ),
+    );
+    const state: PlanState = {
+      ...current,
+      eventStartDate: brusselsDay(event.startsAt),
+      today,
+      openQuestionCount: pending.filter((row) => row.kind === 'question').length,
+      openTaskKeys: new Set(
+        pending
+          .filter((row) => row.kind === 'task_suggestion' && !stale.has(row.dedupKey))
+          .map((row) => row.dedupKey),
+      ),
       existingMemoryContents: memories.map((memory) => memory.content),
     };
-    const plan = planTaskSuggestions(result.output, refs, state);
-    if (plan.dropped.length > 0) {
-      this.logger.log(`Run ${run.id} dropped ${JSON.stringify(plan.dropped)}`);
-    }
+    const plan = planTaskSuggestions(output, refs, state);
 
-    await this.db.transaction(async (tx) => {
-      const pending = await this.suggestions.listPending(fresh.id);
-      await this.suggestions.dismissStale(
-        tx,
-        fresh.id,
-        staleSuggestionKeys(
-          pending.map((row) => row.dedupKey),
-          state,
-        ),
-      );
-      await this.suggestions.upsert(
-        tx,
-        plan.suggestions.map((suggestion) => ({
-          ...suggestion,
-          organizationId: run.organizationId,
-          eventId: fresh.id,
-          runId: run.id,
-        })),
-      );
-      await this.suggestions.insertMemories(
-        tx,
-        plan.memories.map((memory) => ({
-          organizationId: run.organizationId,
-          eventId: memory.scope === 'event' ? fresh.id : null,
-          content: memory.content,
-          source: 'inference',
-          confidence: memory.confidence,
-          citations: memory.citations,
-          runId: run.id,
-        })),
-      );
-      await this.live.publish(tx, { type: 'ai_suggestions', eventId: fresh.id });
-    });
-
-    return { model: result.model, promptVersion: TASK_SUGGESTIONS_PROMPT_VERSION };
+    await this.suggestions.dismissStale(tx, event.id, [...stale]);
+    await this.suggestions.upsert(
+      tx,
+      plan.suggestions.map((suggestion) => ({ ...suggestion, ...owner })),
+    );
+    await this.suggestions.insertMemories(
+      tx,
+      plan.memories.map(({ scope, ...memory }) => ({
+        ...memory,
+        ...owner,
+        eventId: scope === 'event' ? event.id : null,
+        source: 'inference',
+      })),
+    );
+    return plan.dropped;
   }
 
-  private async findEvent(organizationId: string, eventId: string): Promise<EventRow | undefined> {
-    const [row] = await this.db
-      .select()
-      .from(event)
-      .where(
-        and(eq(event.id, eventId), eq(event.organizationId, organizationId), notDeleted(event)),
-      )
-      .limit(1);
-    return row;
+  /** A question answered during the call: the prompt didn't have the answer yet. */
+  async lookAgain(tx: Transaction, { run, event }: RunContext) {
+    const answered = (await this.suggestions.listOfKind(event.id, 'question', tx)).find(
+      (row) => row.answer && row.resolvedAt && run.startedAt && row.resolvedAt > run.startedAt,
+    );
+    if (!answered) return null;
+    return {
+      trigger: 'question_answered' as const,
+      requestedByUserId: answered.resolvedByUserId,
+    };
   }
 
-  private listTasks(eventId: string) {
-    return this.db
+  private listTasks(eventId: string, db: DbExecutor = this.db) {
+    return db
       .select({
         id: task.id,
         title: task.title,
@@ -195,13 +179,5 @@ export class TaskSuggestionsRunner {
       .from(task)
       .where(and(eq(task.eventId, eventId), notDeleted(task)))
       .orderBy(asc(task.createdAt));
-  }
-}
-
-/** The run's event was deleted meanwhile: nothing to retry. */
-export class EventGoneError extends Error {
-  constructor() {
-    super('The event no longer exists');
-    this.name = 'EventGoneError';
   }
 }

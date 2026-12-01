@@ -1,12 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import type {
-  AssignmentRow,
-  EventRow,
-  ScheduleEntry,
-  ShiftRow,
-  TeamRow,
-} from '../../db/schema/index.js';
-import { isReadOnly } from '../events/event-status.js';
+import type { AssignmentRow, ScheduleEntry, ShiftRow, TeamRow } from '../../db/schema/index.js';
 import { isAvailable, overlaps } from './planning-rules.js';
 import type { ApplicationView } from './planning.repository.js';
 import type {
@@ -54,12 +47,6 @@ export const REGISTRATION_LOGGED_VALUES = [
   'publicSlug',
   'schedulePublishedAt',
 ] as const;
-
-export function assertWritable(event: EventRow): void {
-  if (isReadOnly(event.status)) {
-    throw new ConflictException('An archived event cannot be changed');
-  }
-}
 
 /** Whether the error is a violation of the given unique index. */
 export function isUniqueViolation(error: unknown, constraint: string): boolean {

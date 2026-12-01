@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { aiSuggestionSchema } from '../../ai/ai.schemas.js';
-import { dateTimeOutput } from '../../common/schemas.js';
+import { aiRunSchema, aiSuggestionSchema } from '../../ai/ai.api-schemas.js';
 import {
   MAX_BUDGET_CENTS,
   promotionAudienceEnum,
@@ -56,25 +55,34 @@ export type UpdateAudienceInput = z.infer<typeof updateAudienceSchema>;
 
 const count = () => z.number().int().min(0);
 
+/** Whether Mila may make a plan, and what would make it better. */
+export const promotionGuardSchema = z
+  .object({
+    state: z.enum(['ready', 'blocked', 'disabled']),
+    blockedBy: z.union([z.enum(['audience']), z.null()]),
+    missing: z.array(z.enum(['pitch', 'expectedAttendance'])),
+    lastMinute: z.boolean(),
+    daysLeft: count(),
+  })
+  .meta({ id: 'PromotionGuard' });
+
+export const promotionBudgetSchema = z
+  .object({
+    budgetCents: z.number().int().nullable(),
+    /** What the Promotie budget lines cost: actual, else estimated. */
+    spentCents: count(),
+    availableCents: z.number().int().nullable(),
+  })
+  .meta({ id: 'PromotionBudget' });
+
 export const promotionStateSchema = z
   .object({
     audience: audienceSchema,
     /** S <300, M 300–2000, L >2000 expected visitors; null without an expected attendance. */
     // A union rather than `.nullable()`: the OpenAPI client drops `nullable` from an enum.
     sizeBand: z.union([z.enum(SIZE_BANDS), z.null()]),
-    guard: z.object({
-      state: z.enum(['ready', 'blocked', 'disabled']),
-      blockedBy: z.union([z.enum(['audience']), z.null()]),
-      missing: z.array(z.enum(['pitch', 'expectedAttendance'])),
-      lastMinute: z.boolean(),
-      daysLeft: count(),
-    }),
-    budget: z.object({
-      budgetCents: z.number().int().nullable(),
-      /** What the Promotie budget lines cost: actual, else estimated. */
-      spentCents: count(),
-      availableCents: z.number().int().nullable(),
-    }),
+    guard: promotionGuardSchema,
+    budget: promotionBudgetSchema,
     /** The Promotie tasks the caller may see, soonest due first. */
     tasks: z.array(
       z.object({
@@ -95,12 +103,10 @@ export const promotionStateSchema = z
       .object({
         /** False without an API key: the panel says Mila is unavailable. */
         enabled: z.boolean(),
-        run: z
-          .object({
-            status: z.enum(['queued', 'running', 'succeeded', 'failed']),
-            createdAt: dateTimeOutput,
-            instruction: z.string().nullable(),
-          })
+        /** The latest plan run, with what the organizer asked of it. */
+        run: aiRunSchema
+          .extend({ instruction: z.string().nullable() })
+          .meta({ id: 'PromotionPlanRun' })
           .nullable(),
         /** Her pending actions. */
         suggestions: z.array(aiSuggestionSchema),

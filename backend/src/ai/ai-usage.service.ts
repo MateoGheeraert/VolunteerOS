@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, gte, sql } from 'drizzle-orm';
+import { startOfBrusselsMonth } from '../common/brussels-time.js';
 import { ENV, type Env } from '../config/env.js';
 import type { Database } from '../db/database.js';
 import { aiUsage, type AiTrigger } from '../db/schema/index.js';
@@ -50,7 +51,10 @@ export class AiUsageService {
       .select({ total: sql<string>`coalesce(sum(${aiUsage.costMillicents}), 0)` })
       .from(aiUsage)
       .where(
-        and(eq(aiUsage.organizationId, organizationId), gte(aiUsage.createdAt, startOfMonth(now))),
+        and(
+          eq(aiUsage.organizationId, organizationId),
+          gte(aiUsage.createdAt, startOfBrusselsMonth(now)),
+        ),
       );
     return Number(row?.total ?? 0);
   }
@@ -64,30 +68,4 @@ export function isWithinCap(
 ): boolean {
   const share = trigger === 'on_demand' ? 1 : PROACTIVE_CAP_SHARE;
   return spentMillicents < capCents * 1000 * share;
-}
-
-/** The calendar month in Europe/Brussels, where the organizations are. */
-export function startOfMonth(now: Date): Date {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Brussels',
-    year: 'numeric',
-    month: '2-digit',
-  }).formatToParts(now);
-  const year = Number(parts.find((part) => part.type === 'year')!.value);
-  const month = Number(parts.find((part) => part.type === 'month')!.value);
-  // Midnight in Brussels is 22:00 or 23:00 UTC the day before; find the offset on the first.
-  const firstUtc = Date.UTC(year, month - 1, 1);
-  const offsetMinutes = brusselsOffsetMinutes(new Date(firstUtc));
-  return new Date(firstUtc - offsetMinutes * 60_000);
-}
-
-function brusselsOffsetMinutes(at: Date): number {
-  const name = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Europe/Brussels',
-    timeZoneName: 'shortOffset',
-  })
-    .formatToParts(at)
-    .find((part) => part.type === 'timeZoneName')!.value; // "GMT+1"
-  const match = /GMT([+-]\d+)/.exec(name);
-  return match ? Number(match[1]) * 60 : 0;
 }

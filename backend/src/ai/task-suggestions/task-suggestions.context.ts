@@ -1,5 +1,5 @@
-import type { Citation } from '../ai.types.js';
-import { AI_EVENT_FIELDS } from '../ai.types.js';
+import { daysBetween } from '../../common/brussels-time.js';
+import { AI_EVENT_FIELDS, type Citation } from '../ai.types.js';
 
 /** Everything a task-suggestion run may tell the model. Dates are Brussels calendar days. */
 export interface TaskSuggestionContextInput {
@@ -146,9 +146,4 @@ export function buildTaskSuggestionContext(
   }
 
   return { prompt: lines.join('\n').trim(), refs };
-}
-
-/** Whole days from `from` to `to` (calendar dates). */
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
