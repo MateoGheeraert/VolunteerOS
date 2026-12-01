@@ -1,226 +1,230 @@
 'use client';
 
-import { ListPlus, PanelRightOpen, Search, Shuffle, Sparkles, X } from 'lucide-react';
-import Link from 'next/link';
+import { ArrowRight, ListPlus, Search, Shuffle, Sparkles, Users, X } from 'lucide-react';
 import { useAction } from 'next-safe-action/hooks';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
-import { MILA_NAME, MilaAvatar, MilaThinking } from '@/components/mila';
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import { MILA_NAME, MILA_PROPOSALS_QUERY, MilaHint, MilaThinking } from '@/components/mila';
 import { Button } from '@/components/ui/button';
-import { TaskDraftDialog } from '@/features/ai/task-draft-dialog';
+import { AskBudgetDialog } from '@/features/budget/mila/ask-budget-dialog';
+import { AskShiftsDialog } from '@/features/planning/mila/ask-shifts-dialog';
+import {
+  AskPromotionDialog,
+  type PlanContext,
+} from '@/features/promotion/mila/ask-promotion-dialog';
+import { TaskDraftDialog } from '@/features/tasks/mila/task-draft-dialog';
 import { useActionFeedback } from '@/features/tasks/tasks-context';
-import { requestBudgetReview, requestTaskSuggestions } from '@/server/ai/actions';
-import { requestAllocation, requestShiftSuggestions } from '@/server/ai/planning-actions';
+import { requestTaskSuggestions } from '@/server/ai/actions';
+import { requestAllocation } from '@/server/ai/planning-actions';
 import { dismissMilaHint } from '@/server/events/overview-actions';
 import type { MilaHint as Hint } from './overview-types';
+
+/** What she says and offers for one hint. */
+interface HintContent {
+  title: string;
+  body: string;
+  chip: string;
+  actions: ReactNode;
+  /** The dialog one of the actions opens. */
+  dialog?: ReactNode;
+}
 
 /**
  * Mila's hint in a card. The highlighted one (at most one on the page) is shown in full: her face,
  * what she offers and her buttons. Others are a small chip that opens into the same thing, so she
- * is there without taking over. "Niet nu" puts the hint away until its situation changes.
- * Must be inside a TasksProvider: drafting tasks uses the task context.
+ * is there without taking over. Asking her for something opens the same dialog as on its page.
+ * "Niet nu" puts the hint away until its situation changes. Must be inside a TasksProvider:
+ * drafting tasks uses the task context.
  */
-export function MilaHint({
+export function OverviewMilaHint({
   eventId,
   hint,
-  pendingTaskSuggestions = 0,
-  pendingPlanningSuggestions = 0,
-  pendingBudgetLines = { count: 0, fromPreviousEdition: 0 },
+  pending = 0,
+  pendingFromPreviousEdition = 0,
+  plan,
 }: {
   eventId: string;
   hint: Hint;
-  pendingTaskSuggestions?: number;
-  /** For the planning card's hints. */
-  pendingPlanningSuggestions?: number;
-  /** Her budget lines waiting for a decision, and how many of them last edition had. */
-  pendingBudgetLines?: { count: number; fromPreviousEdition: number };
+  /** Her proposals on this card's page still waiting for a decision. */
+  pending?: number;
+  /** How many of her budget lines last edition had. */
+  pendingFromPreviousEdition?: number;
+  /** For the promotion card: what the plan dialog shows. */
+  plan?: PlanContext;
 }) {
   const t = useTranslations('overview.mila');
-  const tAi = useTranslations('ai');
+  const tMila = useTranslations('mila');
+  const tAudience = useTranslations('promotion.audience');
   const feedback = useActionFeedback();
-  const [expanded, setExpanded] = useState(hint.highlighted);
   const [drafting, setDrafting] = useState(false);
+  const [asking, setAsking] = useState(false);
   const dismiss = useAction(dismissMilaHint.bind(null, eventId), feedback);
   const find = useAction(requestTaskSuggestions.bind(null, eventId), feedback);
-  const suggestShifts = useAction(requestShiftSuggestions.bind(null, eventId), feedback);
   const allocate = useAction(requestAllocation.bind(null, eventId), feedback);
-  const planningCount = pendingPlanningSuggestions;
-  const review = useAction(requestBudgetReview.bind(null, eventId), feedback);
   const name = MILA_NAME;
-  const count = pendingTaskSuggestions;
-  const lines = pendingBudgetLines;
-  const allFromPrevious = lines.count > 0 && lines.fromPreviousEdition === lines.count;
+  const count = pending;
+  const allFromPrevious = count > 0 && pendingFromPreviousEdition === count;
 
-  const copy = {
-    'tasks.setup': { title: t('setupTitle'), body: t('setupBody'), chip: t('setupChip', { name }) },
-    'tasks.review': {
+  const busy = dismiss.isPending || find.isPending || allocate.isPending;
+
+  const review = (page: string) => (
+    <Button asChild size="sm" variant="mila">
+      <Link href={`/events/${eventId}/${page}?${MILA_PROPOSALS_QUERY}`}>
+        {t('review')}
+        <ArrowRight aria-hidden />
+      </Link>
+    </Button>
+  );
+  const ask = (label: string) => (
+    <Button size="sm" variant="mila" disabled={busy} onClick={() => setAsking(true)}>
+      <Sparkles aria-hidden />
+      {label}
+    </Button>
+  );
+  const findMissing = (
+    <Button size="sm" variant="mila" disabled={busy} onClick={() => find.execute()}>
+      <Search aria-hidden />
+      {tMila('tasks.findMissing')}
+    </Button>
+  );
+  const askDialog = { eventId, open: asking, onOpenChange: setAsking, pending };
+
+  // Every hint the backend knows: a new one fails to compile until it is here.
+  const hints: Record<Hint['key'], () => HintContent> = {
+    'tasks.setup': () => ({
+      title: t('setupTitle'),
+      body: tMila('tasks.bar.detail'),
+      chip: t('setupChip'),
+      actions: (
+        <>
+          {findMissing}
+          <Button size="sm" variant="mila-soft" onClick={() => setDrafting(true)}>
+            <ListPlus aria-hidden />
+            {tMila('tasks.helpCreate')}
+          </Button>
+        </>
+      ),
+      dialog: <TaskDraftDialog eventId={eventId} open={drafting} onOpenChange={setDrafting} />,
+    }),
+    'tasks.review': () => ({
       title: t('reviewTitle', { count }),
       body: t('reviewBody'),
-      chip: t('reviewChip', { count, name }),
-    },
-    'tasks.find_missing': {
+      chip: t('reviewChip', { count }),
+      actions: review('tasks'),
+    }),
+    'tasks.find_missing': () => ({
       title: t('findTitle'),
       body: t('findBody'),
-      chip: t('findChip', { name }),
-    },
-    'planning.setup': {
+      chip: t('findChip'),
+      actions: findMissing,
+    }),
+    'planning.setup': () => ({
       title: t('planningSetupTitle'),
       body: t('planningSetupBody'),
-      chip: t('planningSetupChip', { name }),
-    },
-    'planning.review': {
-      title: t('planningReviewTitle', { count: planningCount }),
-      body: t('planningReviewBody'),
-      chip: t('planningReviewChip', { count: planningCount, name }),
-    },
-    'planning.allocate': {
+      chip: t('planningSetupTitle'),
+      actions: ask(tMila('planning.bar.suggestShifts')),
+      dialog: <AskShiftsDialog {...askDialog} />,
+    }),
+    'planning.review': () => ({
+      title: t('planningReviewTitle', { count }),
+      body: t('reviewBody'),
+      chip: t('planningReviewChip', { count }),
+      actions: review('planning'),
+    }),
+    'planning.allocate': () => ({
       title: t('planningAllocateTitle'),
       body: t('planningAllocateBody'),
-      chip: t('planningAllocateChip', { name }),
-    },
-    'budget.setup': {
-      title: t('budgetSetupTitle'),
+      chip: t('planningAllocateChip'),
+      actions: (
+        <Button size="sm" variant="mila" disabled={busy} onClick={() => allocate.execute()}>
+          <Shuffle aria-hidden />
+          {tMila('planning.bar.allocate', { name })}
+        </Button>
+      ),
+    }),
+    'budget.setup': () => ({
+      title: tMila('budget.bar.idleEmpty'),
       body: t('budgetSetupBody'),
-      chip: t('budgetSetupChip', { name }),
-    },
-    'budget.review': {
+      chip: t('budgetSetupChip'),
+      actions: ask(tMila('budget.review', { name })),
+      dialog: <AskBudgetDialog {...askDialog} />,
+    }),
+    'budget.review': () => ({
       // "3 posten die vorige editie wel had" when that is what they all are.
       title: allFromPrevious
-        ? t('budgetReviewTitlePrevious', { count: lines.count })
-        : t('budgetReviewTitle', { count: lines.count }),
+        ? t('budgetReviewTitlePrevious', { count })
+        : t('budgetReviewTitle', { count }),
       body:
-        lines.fromPreviousEdition > 0 && !allFromPrevious
-          ? t('budgetReviewBodyMixed', { count: lines.fromPreviousEdition })
+        pendingFromPreviousEdition > 0 && !allFromPrevious
+          ? t('budgetReviewBodyMixed', { count: pendingFromPreviousEdition })
           : t('budgetReviewBody'),
-      chip: t('budgetReviewChip', { count: lines.count, name }),
-    },
-  }[hint.key];
-
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        onClick={() => setExpanded(true)}
-        className="inline-flex items-center gap-1.5 self-start rounded-full bg-mila-tint py-1 pr-3 pl-1 text-xs font-bold text-mila-ink transition hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-mila-bright/50 focus-visible:outline-none"
-      >
-        <MilaAvatar size="xs" />
-        {copy.chip}
-      </button>
-    );
-  }
-
-  const busy =
-    dismiss.isPending ||
-    find.isPending ||
-    review.isPending ||
-    suggestShifts.isPending ||
-    allocate.isPending;
-  return (
-    <div className="flex flex-col gap-3 rounded-card border border-mila-tint-strong/60 bg-mila-tint p-4">
-      <div className="flex items-start gap-3">
-        <MilaAvatar size="sm" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <p className="text-sm font-bold text-mila-ink">{copy.title}</p>
-          <p className="text-xs text-mila-ink/75">{copy.body}</p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {hint.key === 'tasks.review' && (
-          <Button asChild size="sm" variant="mila">
-            <Link href={`/events/${eventId}/tasks?mila=voorstellen`}>
-              <PanelRightOpen aria-hidden />
-              {t('review')}
-            </Link>
-          </Button>
-        )}
-        {(hint.key === 'tasks.setup' || hint.key === 'tasks.find_missing') && (
-          <Button size="sm" variant="mila" disabled={busy} onClick={() => find.execute()}>
-            <Search aria-hidden />
-            {tAi('findMissing')}
-          </Button>
-        )}
-        {hint.key === 'planning.review' && (
-          <Button asChild size="sm" variant="mila">
-            <Link href={`/events/${eventId}/planning?mila=voorstellen`}>
-              <PanelRightOpen aria-hidden />
-              {t('review')}
-            </Link>
-          </Button>
-        )}
-        {hint.key === 'budget.review' && (
-          <Button asChild size="sm" variant="mila">
-            <Link href={`/events/${eventId}/budget?mila=voorstellen`}>
-              <PanelRightOpen aria-hidden />
-              {t('review')}
-            </Link>
-          </Button>
-        )}
-        {hint.key === 'planning.setup' && (
-          <Button
-            size="sm"
-            variant="mila"
-            disabled={busy}
-            onClick={() => suggestShifts.execute({ instruction: '' })}
-          >
-            <Sparkles aria-hidden />
-            {t('planningSetupAction')}
-          </Button>
-        )}
-        {hint.key === 'planning.allocate' && (
-          <Button size="sm" variant="mila" disabled={busy} onClick={() => allocate.execute()}>
-            <Shuffle aria-hidden />
-            {t('planningAllocateAction')}
-          </Button>
-        )}
-        {hint.key === 'budget.setup' && (
-          <Button
-            size="sm"
-            variant="mila"
-            disabled={busy}
-            onClick={() => review.execute({ instruction: '' })}
-          >
-            <Sparkles aria-hidden />
-            {tAi('budget.review', { name })}
-          </Button>
-        )}
-        {hint.key === 'tasks.setup' && (
-          <>
-            <Button size="sm" variant="mila-soft" onClick={() => setDrafting(true)}>
-              <ListPlus aria-hidden />
-              {tAi('helpCreate')}
-            </Button>
-            <TaskDraftDialog eventId={eventId} open={drafting} onOpenChange={setDrafting} />
-          </>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-mila-ink/75 hover:text-mila-ink"
-          disabled={busy}
-          onClick={() => dismiss.execute({ hintKey: hint.key, fingerprint: hint.fingerprint })}
-        >
-          <X aria-hidden />
-          {t('dismiss')}
+      chip: t('budgetReviewChip', { count }),
+      actions: review('budget'),
+    }),
+    'promotion.setup': () => ({
+      title: t('promotionSetupTitle'),
+      body: t('promotionSetupBody'),
+      chip: t('promotionSetupTitle'),
+      actions: ask(tMila('promotion.bar.help')),
+      dialog: plan && <AskPromotionDialog {...askDialog} context={plan} hasPlan={false} />,
+    }),
+    'promotion.audience': () => ({
+      title: tMila('promotion.bar.blocked'),
+      body: tMila('promotion.bar.blockedDetail'),
+      chip: t('promotionSetupTitle'),
+      actions: (
+        <Button asChild size="sm" variant="mila">
+          <Link href={`/events/${eventId}/promotion?publiek=open`}>
+            <Users aria-hidden />
+            {tAudience('fill')}
+          </Link>
         </Button>
-      </div>
-    </div>
+      ),
+    }),
+    'promotion.review': () => ({
+      title: t('promotionReviewTitle', { count }),
+      body: t('reviewBody'),
+      chip: t('promotionReviewChip', { count }),
+      actions: review('promotion'),
+    }),
+  };
+  const content = hints[hint.key]();
+
+  return (
+    <>
+      <MilaHint
+        chip={content.chip}
+        title={content.title}
+        body={content.body}
+        defaultExpanded={hint.highlighted}
+        actions={
+          <>
+            {content.actions}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-mila-ink/75 hover:text-mila-ink"
+              disabled={busy}
+              onClick={() => dismiss.execute({ hintKey: hint.key, fingerprint: hint.fingerprint })}
+            >
+              <X aria-hidden />
+              {t('dismiss')}
+            </Button>
+          </>
+        }
+      />
+      {content.dialog}
+    </>
   );
 }
 
-/** While Mila looks for missing tasks, in the task card. */
-export function MilaFindingTasks() {
-  const t = useTranslations('overview.mila');
-  return <MilaThinking>{t('finding', { name: MILA_NAME })}</MilaThinking>;
-}
-
-/** While Mila suggests teams and shifts or divides volunteers, in the planning card. */
-export function MilaWorkingOnPlanning() {
-  const t = useTranslations('overview.mila');
-  return <MilaThinking>{t('planningWorking', { name: MILA_NAME })}</MilaThinking>;
-}
-
-/** While Mila reviews the budget, in the budget card. */
-export function MilaReviewingBudget() {
-  const t = useTranslations('overview.mila');
-  return <MilaThinking>{t('budgetReviewing', { name: MILA_NAME })}</MilaThinking>;
+/** While Mila works on a card's subject, in that card. */
+export function MilaWorking({ on }: { on: 'tasks' | 'planning' | 'budget' | 'promotion' }) {
+  const t = useTranslations('mila');
+  return (
+    <MilaThinking>
+      {on === 'planning' ? t('planning.bar.working') : t(`${on}.bar.thinking`)}
+    </MilaThinking>
+  );
 }

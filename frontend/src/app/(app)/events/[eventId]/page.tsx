@@ -1,15 +1,17 @@
 import { Suspense } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getMilaContext } from '@/features/ai/mila-context';
 import { EventStatusBanner } from '@/features/events/event-status-banner';
 import { AskMila } from '@/features/overview/ask-mila';
 import { BudgetCard } from '@/features/overview/budget-card';
 import { CountdownCard } from '@/features/overview/countdown-card';
 import { OverviewHeader } from '@/features/overview/overview-header';
+import { withoutMila } from '@/features/overview/overview-types';
 import { PlanningCard } from '@/features/overview/planning-card';
 import { PromotionCard } from '@/features/overview/promotion-card';
 import { TasksCard } from '@/features/overview/tasks-card';
+import { getManagerTasksContext } from '@/features/tasks/manager-tasks-context';
 import { TasksProvider } from '@/features/tasks/tasks-context';
+import { getMilaState } from '@/server/ai/queries';
 import { canManageEvent, getEvent, getEventOverview } from '@/server/events/queries';
 
 export default function EventOverviewPage({ params }: PageProps<'/events/[eventId]'>) {
@@ -27,13 +29,14 @@ export default function EventOverviewPage({ params }: PageProps<'/events/[eventI
  */
 async function EventOverview({ params }: Pick<PageProps<'/events/[eventId]'>, 'params'>) {
   const { eventId } = await params;
-  const [event, overview, canManage, mila] = await Promise.all([
+  const [event, overview, canManage, tasks, mila] = await Promise.all([
     getEvent(eventId),
     getEventOverview(eventId),
     canManageEvent(eventId),
-    getMilaContext(eventId),
+    getManagerTasksContext(eventId),
+    getMilaState(eventId),
   ]);
-  const cards = { eventId, overview, canManage };
+  const cards = { eventId, overview: mila ? overview : withoutMila(overview), canManage };
 
   // Desktop: the small cards (countdown, budget) stack on the left, the large ones (tasks,
   // planning) on the right, so no card stretches to its neighbour's height. On mobile the
@@ -58,19 +61,16 @@ async function EventOverview({ params }: Pick<PageProps<'/events/[eventId]'>, 'p
         event={event}
         canManage={canManage}
         askMila={
-          mila?.state.enabled && (
-            <AskMila
-              state={mila.state}
-              tasks={mila.tasks}
-              openQuestions={overview.mila.openQuestions}
-            />
+          mila &&
+          tasks && (
+            <AskMila state={mila} tasks={tasks} openQuestions={overview.mila.openQuestions} />
           )
         }
       />
       {/* Only those who may change the status get Mila's suggestion to. */}
       {canManage && <EventStatusBanner event={event} />}
       {/* Mila's helpers in the cards create tasks with the event's task context. */}
-      {mila ? <TasksProvider value={mila.tasks}>{grid}</TasksProvider> : grid}
+      {tasks ? <TasksProvider value={tasks}>{grid}</TasksProvider> : grid}
     </>
   );
 }

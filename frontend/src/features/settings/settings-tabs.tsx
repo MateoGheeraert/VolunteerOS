@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useSelectedLayoutSegment } from 'next/navigation';
-import { MilaAvatar } from '@/components/mila';
+import { MILA_NAME, MilaAvatar } from '@/components/mila';
 import { cn } from '@/lib/utils';
 
 /** `segment` is the child route under /settings. */
@@ -45,7 +45,7 @@ export function SettingsTabs({ isAdmin }: { isAdmin: boolean }) {
                 )}
               >
                 {tab.key === 'ai' && <MilaAvatar size="xs" className="mr-1.5 -ml-1.5" />}
-                {t(`settings.tabs.${tab.key}`)}
+                {t(`settings.tabs.${tab.key}`, { name: MILA_NAME })}
               </Link>
             </li>
           );

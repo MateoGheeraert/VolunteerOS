@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { formatDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { MilaFindingTasks, MilaHint } from './mila-hint';
+import { MilaWorking, OverviewMilaHint } from './mila-hint';
 import { Counts, EmptyState, OverviewCard, SegmentBar } from './overview-card';
 import { hintFor, type OverviewCardProps } from './overview-types';
 
@@ -18,15 +18,15 @@ export async function TasksCard({ eventId, overview, canManage, className }: Ove
   const href = `/events/${eventId}/tasks`;
   const hint = hintFor(overview, 'tasks');
   const milaHint = hint && (
-    <MilaHint
+    <OverviewMilaHint
       // A new key when the hint changes or gets highlighted: it opens or closes accordingly.
       key={`${hint.key}:${hint.fingerprint}:${hint.highlighted}`}
       eventId={eventId}
       hint={hint}
-      pendingTaskSuggestions={mila.pendingTaskSuggestions}
+      pending={mila.pendingTaskSuggestions}
     />
   );
-  const finding = mila.enabled && mila.findingTasks && <MilaFindingTasks />;
+  const finding = mila.enabled && mila.findingTasks && <MilaWorking on="tasks" />;
 
   if (tasks.total === 0) {
     return (

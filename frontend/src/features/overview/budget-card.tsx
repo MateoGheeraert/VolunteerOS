@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { formatCents } from '@/lib/money';
 import { cn } from '@/lib/utils';
-import { MilaHint, MilaReviewingBudget } from './mila-hint';
+import { MilaWorking, OverviewMilaHint } from './mila-hint';
 import { BudgetChart } from './overview-charts';
 import { EmptyState, OverviewCard, statusFill } from './overview-card';
 import { hintFor, type OverviewCardProps } from './overview-types';
@@ -22,18 +22,16 @@ export async function BudgetCard({ eventId, overview, canManage, className }: Ov
   const { budget, phase, mila } = overview;
   const hint = hintFor(overview, 'budget');
   const milaHint = hint && (
-    <MilaHint
+    <OverviewMilaHint
       // A new key when the hint changes or gets highlighted: it opens or closes accordingly.
       key={`${hint.key}:${hint.fingerprint}:${hint.highlighted}`}
       eventId={eventId}
       hint={hint}
-      pendingBudgetLines={{
-        count: mila.pendingBudgetLines,
-        fromPreviousEdition: mila.pendingBudgetLinesFromPreviousEdition,
-      }}
+      pending={mila.pendingBudgetLines}
+      pendingFromPreviousEdition={mila.pendingBudgetLinesFromPreviousEdition}
     />
   );
-  const reviewing = mila.enabled && mila.reviewingBudget && <MilaReviewingBudget />;
+  const reviewing = mila.enabled && mila.reviewingBudget && <MilaWorking on="budget" />;
   const href = `/events/${eventId}/budget`;
   const card = {
     title: t('title'),

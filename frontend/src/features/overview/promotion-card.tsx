@@ -1,15 +1,17 @@
-import { Megaphone, Sparkles } from 'lucide-react';
+import { Megaphone } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { formatDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { MilaWorking, OverviewMilaHint } from './mila-hint';
 import { Counts, EmptyState, OverviewCard } from './overview-card';
-import type { OverviewCardProps } from './overview-types';
+import { hintFor, type OverviewCardProps } from './overview-types';
 
 /**
- * Promotie (docs/info.md §7.11): the open and overdue Promotie tasks and the next one, or Mila's
- * offer to make a plan when there is none yet. Red when a Promotie task is overdue.
+ * Promotie (docs/info.md §7.11): the open and overdue Promotie tasks and the next one. Mila speaks
+ * here like in the other cards: to make a plan when there is none yet, or about the actions she
+ * proposed. Red when a Promotie task is overdue.
  */
 export async function PromotionCard({
   eventId,
@@ -18,7 +20,7 @@ export async function PromotionCard({
   className,
 }: OverviewCardProps) {
   const t = await getTranslations('overview.promotion');
-  const { promotion, phase } = overview;
+  const { promotion, phase, mila } = overview;
   const href = `/events/${eventId}/promotion`;
   const card = {
     title: t('title'),
@@ -28,39 +30,44 @@ export async function PromotionCard({
     viewLabel: t('view'),
     className,
   };
-  const total = promotion.open + promotion.done;
 
-  if (total === 0) {
-    const offerPlan = canManage && phase === 'before' && !promotion.hasPlan;
+  const hint = hintFor(overview, 'promotion');
+  const milaHint = hint && (
+    <OverviewMilaHint
+      // A new key when the hint changes or gets highlighted: it opens or closes accordingly.
+      key={`${hint.key}:${hint.fingerprint}:${hint.highlighted}`}
+      eventId={eventId}
+      hint={hint}
+      pending={promotion.pendingActions}
+      plan={promotion}
+    />
+  );
+  const working = mila.enabled && mila.makingPromotionPlan && <MilaWorking on="promotion" />;
+
+  if (promotion.open + promotion.done === 0) {
     return (
       <OverviewCard {...card}>
-        <EmptyState
-          title={t('emptyTitle')}
-          body={
-            phase === 'after'
-              ? t('emptyAfter')
-              : overview.mila.enabled
-                ? t('emptyBody')
-                : t('emptyBodyNoMila')
-          }
-          action={
-            offerPlan && (
-              <Button asChild size="sm" variant={overview.mila.enabled ? 'mila' : 'default'}>
-                <Link href={href}>
-                  <Sparkles aria-hidden />
-                  {t('emptyAction')}
-                </Link>
-              </Button>
-            )
-          }
-        />
-        {promotion.pendingActions > 0 && (
-          <Link
-            href={href}
-            className="text-sm font-bold text-mila underline-offset-4 hover:underline"
-          >
-            {t('pending', { count: promotion.pendingActions })}
-          </Link>
+        {working}
+        {/* Highlighted, Mila is the empty state; otherwise her chip sits below it. */}
+        {hint?.highlighted ? (
+          milaHint
+        ) : (
+          <>
+            <EmptyState
+              title={t('emptyTitle')}
+              body={phase === 'after' ? t('emptyAfter') : t('emptyBody')}
+              action={
+                canManage &&
+                phase === 'before' &&
+                !promotion.hasPlan && (
+                  <Button asChild size="sm">
+                    <Link href={href}>{t('emptyAction')}</Link>
+                  </Button>
+                )
+              }
+            />
+            {milaHint}
+          </>
         )}
       </OverviewCard>
     );
@@ -92,28 +99,8 @@ export async function PromotionCard({
           </span>
         </div>
       )}
-      {promotion.pendingActions > 0 ? (
-        <Link
-          href={href}
-          className="text-sm font-bold text-mila underline-offset-4 hover:underline"
-        >
-          {t('pending', { count: promotion.pendingActions })}
-        </Link>
-      ) : (
-        // Own actions only, no plan from Mila yet: she can still make one.
-        canManage &&
-        phase === 'before' &&
-        overview.mila.enabled &&
-        !promotion.hasPlan && (
-          <Link
-            href={href}
-            className="flex items-center gap-1.5 text-sm font-bold text-mila underline-offset-4 hover:underline"
-          >
-            <Sparkles className="size-4" aria-hidden />
-            {t('planAction')}
-          </Link>
-        )
-      )}
+      {working}
+      {milaHint}
     </OverviewCard>
   );
 }

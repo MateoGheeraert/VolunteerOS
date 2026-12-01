@@ -22,3 +22,9 @@ export const coverageParts = (c: { positions: number; filled: number; confirmed:
 /** The hint Mila has for one card, if any. */
 export const hintFor = (overview: EventOverview, card: MilaHint['card']) =>
   overview.mila.hints.find((hint) => hint.card === card) ?? null;
+
+/** The overview as it is where Mila doesn't show: off, so no card shows her hint or her work. */
+export const withoutMila = (overview: EventOverview): EventOverview => ({
+  ...overview,
+  mila: { ...overview.mila, enabled: false, hints: [] },
+});

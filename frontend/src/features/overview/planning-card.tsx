@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format';
-import { MilaHint, MilaWorkingOnPlanning } from './mila-hint';
+import { MilaWorking, OverviewMilaHint } from './mila-hint';
 import { TeamCoverageChart } from './overview-charts';
 import { Counts, EmptyState, OverviewCard, SegmentBar } from './overview-card';
 import { coverageParts, hintFor, type OverviewCardProps } from './overview-types';
@@ -19,15 +19,14 @@ export async function PlanningCard({ eventId, overview, canManage, className }: 
   // Mila speaks here like in the task card (docs/info.md §7.7.1 D).
   const hint = hintFor(overview, 'planning');
   const milaHint = hint && (
-    <MilaHint
+    <OverviewMilaHint
       key={`${hint.key}:${hint.fingerprint}:${hint.highlighted}`}
       eventId={eventId}
       hint={hint}
-      pendingTaskSuggestions={mila.pendingTaskSuggestions}
-      pendingPlanningSuggestions={mila.pendingPlanningSuggestions}
+      pending={mila.pendingPlanningSuggestions}
     />
   );
-  const working = mila.enabled && mila.planningBusy && <MilaWorkingOnPlanning />;
+  const working = mila.enabled && mila.planningBusy && <MilaWorking on="planning" />;
   const card = {
     title: t('title'),
     icon: Users,
@@ -75,18 +74,21 @@ export async function PlanningCard({ eventId, overview, canManage, className }: 
         ) : hint?.highlighted ? (
           milaHint
         ) : (
-          <EmptyState
-            title={t('emptyTitle')}
-            body={overview.phase === 'after' ? t('emptyAfter') : t('emptyBody')}
-            action={
-              canManage &&
-              overview.phase !== 'after' && (
-                <Button asChild size="sm">
-                  <Link href={href}>{t('emptyAction')}</Link>
-                </Button>
-              )
-            }
-          />
+          <>
+            <EmptyState
+              title={t('emptyTitle')}
+              body={overview.phase === 'after' ? t('emptyAfter') : t('emptyBody')}
+              action={
+                canManage &&
+                overview.phase !== 'after' && (
+                  <Button asChild size="sm">
+                    <Link href={href}>{t('emptyAction')}</Link>
+                  </Button>
+                )
+              }
+            />
+            {milaHint}
+          </>
         )}
       </OverviewCard>
     );
