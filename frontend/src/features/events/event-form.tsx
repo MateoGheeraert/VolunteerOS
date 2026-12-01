@@ -22,6 +22,9 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
+import { EventDocumentsField } from '@/features/document-review/event-documents-field';
+import { EventDocumentsUpload } from '@/features/document-review/event-documents-upload';
+import type { PickedDocument } from '@/features/document-review/schemas';
 import { useActionForm } from '@/hooks/use-action-form';
 import { LOCALE, TIME_ZONE } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -79,21 +82,29 @@ const fromPickerDate = (date: Date) =>
 
 /**
  * Creates an event, or edits one when `eventId` is set. `editions` are the events it may continue
- * (see editionOptions); the form only offers those that start before this event.
+ * (see editionOptions); the form only offers those that start before this event. With
+ * `documentsAvailable`, a new event can be set up from documents by Mila.
  */
 export function EventForm({
   eventId,
   defaultValues,
   editions,
   readOnly = false,
+  documentsAvailable = false,
 }: {
   eventId?: string;
   defaultValues?: EventFormValues;
   editions: EditionOption[];
   readOnly?: boolean;
+  documentsAvailable?: boolean;
 }) {
   const t = useTranslations();
   const router = useRouter();
+  const [documents, setDocuments] = useState<PickedDocument[]>([]);
+  const [context, setContext] = useState('');
+  const [triedToCreate, setTriedToCreate] = useState(false);
+  /** The event just created, while its documents are sent. */
+  const [sendingTo, setSendingTo] = useState<string | null>(null);
 
   // Create returns the new id; update returns nothing.
   const { form, onSubmit, formError, pending } = useActionForm<
@@ -102,7 +113,9 @@ export function EventForm({
   >(eventId ? updateEvent.bind(null, eventId) : createEvent, eventFormSchema, {
     defaultValues: defaultValues ?? EMPTY,
     onSuccess: (data, values) => {
-      if (data?.id) {
+      if (data?.id && documents.length > 0) {
+        setSendingTo(data.id);
+      } else if (data?.id) {
         toast.success(t('events.created'));
         router.push(`/events/${data.id}`);
       } else {
@@ -143,8 +156,37 @@ export function EventForm({
     }
   };
 
+  if (sendingTo) {
+    return (
+      <EventDocumentsUpload
+        eventId={sendingTo}
+        documents={documents}
+        context={context}
+        onDone={() => router.push(`/events/${sendingTo}`)}
+      />
+    );
+  }
+
+  const onDocumentsChange = (next: PickedDocument[]) => {
+    setDocuments(next);
+    form.setValue('withDocuments', next.length > 0);
+  };
+
   return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-6">
+    <form
+      onSubmit={(event) => {
+        setTriedToCreate(true);
+        // The documents aren't form values: they are checked here.
+        if (documents.some(({ subject }) => !subject)) {
+          event.preventDefault();
+          void form.trigger();
+          return;
+        }
+        void onSubmit(event);
+      }}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       {/* A native disabled fieldset (not useForm's `disabled`, which drops the default values). */}
       <fieldset disabled={readOnly} className="contents">
         <FieldGroup className="gap-5">
@@ -365,6 +407,16 @@ export function EventForm({
             />
             <FormFieldError error={errors.description} />
           </Field>
+
+          {!eventId && documentsAvailable && (
+            <EventDocumentsField
+              documents={documents}
+              onDocumentsChange={onDocumentsChange}
+              context={context}
+              onContextChange={setContext}
+              showMissing={triedToCreate}
+            />
+          )}
 
           {eventId && (
             <FieldSet className="gap-5 border-t-2 border-border pt-6">

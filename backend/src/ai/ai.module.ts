@@ -16,6 +16,12 @@ import { AiAvailabilityModule } from './availability/ai-availability.module.js';
 import { BudgetReviewController } from './budget-review/budget-review.controller.js';
 import { BudgetReviewRunner } from './budget-review/budget-review.runner.js';
 import { BudgetReviewService } from './budget-review/budget-review.service.js';
+import {
+  DocumentReviewAvailabilityController,
+  DocumentReviewController,
+} from './document-review/document-review.controller.js';
+import { DocumentReviewRepository } from './document-review/document-review.repository.js';
+import { DocumentReviewService } from './document-review/document-review.service.js';
 import { AI_MODEL_RESOLVER, createModelResolver } from './model-resolver.js';
 import { PromotionPlanController } from './promotion-plan/promotion-plan.controller.js';
 import { PromotionPlanRunner } from './promotion-plan/promotion-plan.runner.js';
@@ -63,6 +69,8 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     ShiftSuggestionsController,
     AllocationController,
     RuleDraftsController,
+    DocumentReviewController,
+    DocumentReviewAvailabilityController,
   ],
   providers: [
     {
@@ -89,6 +97,8 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     AllocationRunner,
     AllocationInputs,
     RuleDraftsService,
+    DocumentReviewRepository,
+    DocumentReviewService,
   ],
 })
 export class AiModule {}

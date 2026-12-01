@@ -72,10 +72,13 @@ export class EventsService {
   }
 
   /**
-   * Creates the event, assigns its creator as manager, and queues an AI run for task suggestions,
-   * all in one transaction.
+   * Creates the event, assigns its creator as manager, and queues an AI run for task suggestions
+   * (unless documents for Mila follow), all in one transaction.
    */
-  async create(org: OrgContext, input: CreateEventInput): Promise<EventDto> {
+  async create(
+    org: OrgContext,
+    { withDocuments = false, ...input }: CreateEventInput,
+  ): Promise<EventDto> {
     if (input.previousEditionId) {
       await this.assertCanContinue(org, input.previousEditionId, input.startsAt);
     }
@@ -114,16 +117,18 @@ export class EventsService {
         });
         // The previous edition's event planning rules carry over (docs/info.md §7.7.1 B).
         if (row.previousEditionId) await copyEditionRules(tx, org, row.previousEditionId, row.id);
-        await this.aiRuns.enqueue(
-          {
-            organizationId: org.organizationId,
-            eventId: row.id,
-            feature: 'task_suggestions',
-            trigger: 'event_created',
-            requestedByUserId: org.userId,
-          },
-          tx,
-        );
+        if (!withDocuments) {
+          await this.aiRuns.enqueue(
+            {
+              organizationId: org.organizationId,
+              eventId: row.id,
+              feature: 'task_suggestions',
+              trigger: 'event_created',
+              requestedByUserId: org.userId,
+            },
+            tx,
+          );
+        }
         return row;
       })
       .catch(rethrowEditionTaken);

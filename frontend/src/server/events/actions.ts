@@ -22,7 +22,9 @@ export const createEvent = actionClient
   .metadata({ name: 'createEvent', apiFields: eventApiFields })
   .inputSchema(eventFormSchema)
   .action(async ({ parsedInput }) => {
-    const { data } = await eventsControllerCreate({ body: toEventBody(parsedInput) });
+    const { data } = await eventsControllerCreate({
+      body: { ...toEventBody(parsedInput), withDocuments: parsedInput.withDocuments },
+    });
     revalidatePath('/events');
     return { id: data.id };
   });

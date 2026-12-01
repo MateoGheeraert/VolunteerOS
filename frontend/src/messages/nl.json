@@ -206,6 +206,36 @@
     "clear": "Wissen",
     "shiftsOutside": "Er vallen shiften buiten de nieuwe uren. Verplaats of verwijder die shiften eerst in de planning."
   },
+  "eventDocuments": {
+    "title": "Documenten voor Mila",
+    "body": "Heb je al een draaiboek, een begroting of een verslag? Dan stel ik er taken, planning, promotie, begroting en leveranciers uit voor. Jij kiest daarna wat erbij komt.",
+    "choose": "Kies documenten",
+    "limits": "Word, Excel, CSV of tekst, maximaal {max} bestanden. Ze blijven bewaard bij het evenement.",
+    "subjectOf": "Waarover gaat {name}?",
+    "pickSubject": "Waarover gaat dit?",
+    "thisEvent": "Over dit evenement",
+    "earlierEvent": "Over een vorig evenement",
+    "subjectRequired": "Kies of dit over dit evenement of een vorig evenement gaat.",
+    "remove": "{name} weghalen",
+    "notReadable": "Mila leest alleen .docx, .xlsx, .csv en .txt.",
+    "tooMany": "je hebt al het maximum aantal documenten.",
+    "twice": "dit bestand staat er al bij.",
+    "context": "Wat moet ik nog weten?",
+    "contextPlaceholder": "Bijvoorbeeld: dit is het verslag van onze eerste vergadering. Dit jaar geen tombola.",
+    "contextHelp": "Optioneel. Wat je hier schrijft, gaat voor op wat in de documenten staat.",
+    "sendingTitle": "Je evenement is aangemaakt. Ik krijg nu je documenten.",
+    "sendingBody": "Hou dit venster nog even open.",
+    "state": {
+      "waiting": "Wacht",
+      "sending": "Wordt opgeladen",
+      "sent": "Opgeladen",
+      "failed": "Niet gelukt",
+      "skipped": "Overgeslagen"
+    },
+    "retry": "Opnieuw",
+    "skip": "Verder zonder dit bestand",
+    "toEvent": "Naar het evenement"
+  },
   "tasks": {
     "readOnly": "Dit evenement is gearchiveerd: de taken kunnen niet meer wijzigen.",
     "new": "Nieuwe taak",

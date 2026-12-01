@@ -15,6 +15,7 @@ const READERS: Readonly<Record<string, Reader>> = {
   'text/csv': readCsv,
   'text/plain': readTxt,
 };
+export const SOURCE_DOCUMENT_TYPES: readonly string[] = Object.keys(READERS);
 
 export type SourceFile = Pick<
   UploadRow,

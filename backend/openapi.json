@@ -3167,6 +3167,57 @@
         "tags": ["ai"]
       }
     },
+    "/api/events/{eventId}/ai/document-review": {
+      "post": {
+        "operationId": "DocumentReviewController_start",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartDocumentReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
+    "/api/ai/document-review": {
+      "get": {
+        "operationId": "DocumentReviewAvailabilityController_availability",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentReviewAvailability"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
     "/api/events/{eventId}/promotion": {
       "get": {
         "operationId": "PromotionController_state",
@@ -3579,6 +3630,9 @@
             "nullable": true,
             "type": "string",
             "maxLength": 5000
+          },
+          "withDocuments": {
+            "type": "boolean"
           }
         },
         "required": ["name", "eventType", "startsAt", "endsAt"]
@@ -8689,6 +8743,47 @@
           }
         },
         "required": ["rules"]
+      },
+      "StartDocumentReview": {
+        "type": "object",
+        "properties": {
+          "context": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 2000
+          },
+          "sources": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uploadId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "subject": {
+                  "type": "string",
+                  "enum": ["this_event", "earlier_event"]
+                }
+              },
+              "required": ["uploadId", "subject"]
+            }
+          }
+        },
+        "required": ["sources"]
+      },
+      "DocumentReviewAvailability": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          }
+        },
+        "required": ["available"],
+        "additionalProperties": false
       },
       "PromotionState": {
         "type": "object",

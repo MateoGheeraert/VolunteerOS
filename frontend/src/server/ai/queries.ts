@@ -4,6 +4,7 @@ import {
   aiEventControllerState,
   aiOrganizationControllerListMemory,
   aiOrganizationControllerUsageSummary,
+  documentReviewAvailabilityControllerAvailability,
 } from '@/api/generated';
 import { milaShows } from '@/features/ai/mila-gate';
 import { canManageEvent, getEvent } from '../events/queries';
@@ -21,6 +22,10 @@ export const getMilaState = cache(async (eventId: string) => {
   const state = await query(aiEventControllerState({ path: { eventId } }));
   return milaShows({ ...who, aiEnabled: state.enabled }) ? state : null;
 });
+
+/** Whether a new event can be set up from documents: AI and file storage are on. */
+export const documentsAvailable = async () =>
+  (await query(documentReviewAvailabilityControllerAvailability())).available;
 
 /** Everything the agent remembers about the organization. Owners and admins. */
 export const listAiMemory = () => query(aiOrganizationControllerListMemory());
