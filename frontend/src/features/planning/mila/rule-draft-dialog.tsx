@@ -55,7 +55,7 @@ export function RuleDraftDialog({
   reading: boolean;
   result: RuleDraftResult | null;
 }) {
-  const t = useTranslations('milaPlanning.drafts');
+  const t = useTranslations('mila.planning.drafts');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
@@ -64,7 +64,7 @@ export function RuleDraftDialog({
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-        {reading && <MilaThinking>{t('reading', { name: MILA_NAME })}</MilaThinking>}
+        {reading && <MilaThinking>{t('reading')}</MilaThinking>}
         {result && (
           <ChipList
             key={result.runId}
@@ -87,7 +87,7 @@ function ChipList({
   result: RuleDraftResult;
   onDone: () => void;
 }) {
-  const t = useTranslations('milaPlanning.drafts');
+  const t = useTranslations('mila.planning.drafts');
   const ruleText = useRuleText();
   const feedback = useActionFeedback();
   const [chips, setChips] = useState(() => toChips(result));
@@ -134,7 +134,9 @@ function ChipList({
                   className="size-4 accent-mila"
                   checked={chip.keep}
                   onChange={(event) => update(index, { keep: event.target.checked })}
-                  aria-label={t('keep')}
+                  aria-label={t('keep', {
+                    rule: `${chip.draft.person.name} ${ruleText({ ...chip.draft, otherName })}`,
+                  })}
                 />
                 <PersonPick
                   pick={chip.draft.person}

@@ -1,17 +1,24 @@
 'use client';
 
-import { Check, CheckCheck, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useAction } from 'next-safe-action/hooks';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { AllocationPlacement, Planning } from '@/api/generated/types.gen';
-import { MilaAvatar, MilaBubble } from '@/components/mila';
+import {
+  MILA_NAME,
+  MilaAddAll,
+  MilaAvatar,
+  MilaBadge,
+  MilaBubble,
+  MilaProposal,
+} from '@/components/mila';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useRejectSuggestion } from '@/features/ai/use-reject-suggestion';
+import { shiftSlot } from '@/features/planning/planning-rules';
 import { useActionFeedback } from '@/features/tasks/tasks-context';
-import { cn } from '@/lib/utils';
-import { rejectSuggestion } from '@/server/ai/actions';
 import { acceptPlacements, discardPlacements } from '@/server/ai/planning-actions';
-import { slot } from './note-rule-card';
 import type { AllocationSuggestion, PlacementRef } from './schemas';
 
 /** Mila's open allocation, and what the board can do with its draft chips. */
@@ -32,35 +39,35 @@ export function useProposal(
   eventId: string,
   suggestion: AllocationSuggestion | null,
 ): Proposal | null {
-  const t = useTranslations('milaPlanning.allocation');
+  const t = useTranslations('mila.planning.allocation');
   const feedback = useActionFeedback();
-  const id = suggestion?.id ?? '';
-  const accept = useAction(acceptPlacements.bind(null, eventId, id), {
+  const accept = useAction(acceptPlacements.bind(null, eventId), {
     onSuccess: ({ data }) => {
-      if (data) {
-        toast.success(
-          data.skipped > 0
-            ? t('acceptedSkipped', { placed: data.placed, skipped: data.skipped })
-            : t('accepted', { count: data.placed }),
-        );
+      // No word when it all went through; only when the board changed meanwhile.
+      if (data && data.skipped > 0) {
+        toast.warning(t('acceptedSkipped', { placed: data.placed, skipped: data.skipped }));
       }
       feedback.onSuccess();
     },
     onError: feedback.onError,
   });
-  const discard = useAction(discardPlacements.bind(null, eventId, id), feedback);
+  const discard = useAction(discardPlacements.bind(null, eventId), feedback);
   if (!suggestion) return null;
+  const body = (placements: PlacementRef[]) => ({
+    suggestionId: suggestion.id,
+    placements: placements.map(ref),
+  });
   return {
     placements: suggestion.payload.placements,
     busy: accept.isPending || discard.isPending,
-    accept: (placements) => accept.execute({ placements: placements.map(ref) }),
-    discard: (placements) => discard.execute({ placements: placements.map(ref) }),
+    accept: (placements) => accept.execute(body(placements)),
+    discard: (placements) => discard.execute(body(placements)),
   };
 }
 
 /**
  * A volunteer Mila proposes for a shift, on the board next to the real ones: dashed, in her
- * colors, until the organizer takes it over (✓) or drops it (✗).
+ * colors, until the organizer adds it (+) or drops it (✗).
  */
 export function MilaDraftChip({
   name,
@@ -73,16 +80,32 @@ export function MilaDraftChip({
   proposal: Proposal;
   editable: boolean;
 }) {
-  const t = useTranslations('milaPlanning.allocation');
+  const t = useTranslations('mila.planning.allocation');
+  const tCommon = useTranslations('mila.common');
   const why = placement.reasons.map((reason) => t(`reasons.${reason}`)).join(' · ');
+  const label = tCommon('proposalBy', { name: MILA_NAME });
   return (
-    <span
-      className="inline-flex items-center gap-0.5 rounded-full border-2 border-dashed border-mila/60 bg-mila-tint py-0.5 pr-0.5 pl-1 text-sm font-bold text-mila-ink"
-      title={why ? `${t('draftTitle')}: ${why}` : t('draftTitle')}
+    <MilaProposal
+      as="span"
+      className="inline-flex items-center gap-0.5 rounded-full py-0.5 pr-0.5 pl-1 text-sm font-bold text-mila-ink"
     >
       <MilaAvatar size="xs" />
-      <span className="px-1">{name}</span>
-      <span className="sr-only">{t('draftTitle')}</span>
+      <span className="sr-only">{label}: </span>
+      {why ? (
+        // Why this person, one tap or Enter away: a tooltip would leave out touch.
+        <Popover>
+          <PopoverTrigger className="rounded-full px-1 underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-mila-bright/50">
+            {name}
+            <span className="sr-only">, {t('why')}</span>
+          </PopoverTrigger>
+          <PopoverContent className="w-64 gap-1 text-sm">
+            <p className="font-bold text-mila-ink">{label}</p>
+            <p className="text-muted-foreground">{why}</p>
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <span className="px-1">{name}</span>
+      )}
       {editable && (
         <>
           <button
@@ -92,7 +115,7 @@ export function MilaDraftChip({
             aria-label={t('acceptOne', { name })}
             className="grid size-6 place-items-center rounded-full text-status-ok hover:bg-status-ok-bg"
           >
-            <Check className="size-3.5" aria-hidden />
+            <Plus className="size-3.5" aria-hidden />
           </button>
           <button
             type="button"
@@ -105,11 +128,11 @@ export function MilaDraftChip({
           </button>
         </>
       )}
-    </span>
+    </MilaProposal>
   );
 }
 
-/** "Neem 2 over" on a shift card: the shift's draft chips at once. */
+/** "2 toevoegen" on a shift card: the shift's draft chips at once. */
 export function AcceptShiftDrafts({
   placements,
   proposal,
@@ -117,7 +140,7 @@ export function AcceptShiftDrafts({
   placements: AllocationPlacement[];
   proposal: Proposal;
 }) {
-  const t = useTranslations('milaPlanning.allocation');
+  const t = useTranslations('mila.planning.allocation');
   if (placements.length < 2) return null;
   return (
     <Button
@@ -127,7 +150,7 @@ export function AcceptShiftDrafts({
       disabled={proposal.busy}
       onClick={() => proposal.accept(placements)}
     >
-      <CheckCheck data-icon="inline-start" aria-hidden />
+      <Plus data-icon="inline-start" aria-hidden />
       {t('acceptShift', { count: placements.length })}
     </Button>
   );
@@ -136,24 +159,22 @@ export function AcceptShiftDrafts({
 /**
  * Mila explains her proposal above the board: what she filled, and every place left open with
  * the solver's reason ("Kassa laat: 1 plaats tekort, niemand anders is beschikbaar"), and who she
- * could not place. "Neem alles over" or "Verwerp".
+ * could not place. "Alles toevoegen" or "Niet nodig".
  */
 export function AllocationBanner({
   eventId,
   suggestion,
   proposal,
   planning,
-  readOnly,
 }: {
   eventId: string;
   suggestion: AllocationSuggestion;
   proposal: Proposal;
   planning: Planning;
-  readOnly: boolean;
 }) {
-  const t = useTranslations('milaPlanning.allocation');
-  const feedback = useActionFeedback();
-  const reject = useAction(rejectSuggestion.bind(null, eventId, suggestion.id), feedback);
+  const t = useTranslations('mila.planning.allocation');
+  const tCommon = useTranslations('mila.common');
+  const reject = useRejectSuggestion(eventId, suggestion.id);
   const { payload } = suggestion;
   const shiftById = new Map(planning.shifts.map((s) => [s.id, s]));
   const teamName = new Map(planning.teams.map((team) => [team.id, team.name]));
@@ -163,6 +184,7 @@ export function AllocationBanner({
 
   return (
     <MilaBubble
+      badge={open > 0 && <MilaBadge className="self-start" />}
       message={open > 0 ? t('title', { count: open }) : t('titleNone')}
       detail={suggestion.explanation}
     >
@@ -181,7 +203,7 @@ export function AllocationBanner({
               return (
                 <li key={gap.shiftId}>
                   <span className="font-bold">
-                    {teamName.get(shift.teamId)} · {slot(shift.startsAt, shift.endsAt)}
+                    {teamName.get(shift.teamId)} · {shiftSlot(shift.startsAt, shift.endsAt)}
                   </span>
                   : {t('gap', { count: gap.missing })}, {t(`gapReasons.${gap.reason}`)}
                 </li>
@@ -208,25 +230,18 @@ export function AllocationBanner({
           {t('fromNotes', { count: payload.rulesFromNotes })}
         </p>
       )}
-      {!readOnly && (
-        <div className={cn('flex flex-wrap gap-2')}>
-          {open > 0 && (
-            <Button
-              size="sm"
-              variant="mila"
-              disabled={busy}
-              onClick={() => proposal.accept(payload.placements)}
-            >
-              <CheckCheck aria-hidden />
-              {t('acceptAll', { count: open })}
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => reject.execute()}>
-            <X aria-hidden />
-            {open > 0 ? t('reject') : t('close')}
-          </Button>
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <MilaAddAll
+          count={open}
+          from={1}
+          disabled={busy}
+          onAddAll={() => proposal.accept(payload.placements)}
+        />
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => reject.execute()}>
+          <X aria-hidden />
+          {open > 0 ? tCommon('notNeeded') : t('close')}
+        </Button>
+      </div>
       {open > 0 && <p className="text-xs text-muted-foreground">{t('nobodyTold')}</p>}
     </MilaBubble>
   );

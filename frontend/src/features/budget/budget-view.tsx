@@ -29,6 +29,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
+import { MilaHiddenProposals } from '@/components/mila';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -91,6 +92,7 @@ export function BudgetView({
   canManage,
   readOnly,
   milaRows = null,
+  milaCount = 0,
 }: {
   eventId: string;
   entries: BudgetEntry[];
@@ -106,6 +108,8 @@ export function BudgetView({
   readOnly: boolean;
   /** Mila's proposed lines, shown in the table above the real ones. */
   milaRows?: ReactNode;
+  /** How many lines she proposes: a filtered view says they are left out. */
+  milaCount?: number;
 }) {
   const t = useTranslations();
   const [filters, setFilters] = useState<BudgetFilters>(NO_BUDGET_FILTERS);
@@ -235,6 +239,13 @@ export function BudgetView({
           {mayEdit && <BudgetQuickAdd eventId={eventId} labels={labels} />}
           {/* Her proposals are about the whole budget: not mixed into a filtered view. */}
           {mayEdit && !isFiltered(activeFilters) && milaRows}
+          {mayEdit && isFiltered(activeFilters) && milaRows && (
+            <MilaHiddenProposals
+              as="li"
+              count={milaCount}
+              onShowAll={() => setFilters(NO_BUDGET_FILTERS)}
+            />
+          )}
           {shown.map((entry) => (
             <EntryRow
               key={`${entry.id}-${entry.updatedAt}`}

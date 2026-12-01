@@ -3,10 +3,11 @@ import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { FormError } from '@/components/form-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { BudgetMilaBar, ProposedBudgetRows } from '@/features/budget/budget-mila';
+import { BudgetMilaBar } from '@/features/budget/mila/budget-mila-bar';
+import { ProposedBudgetRows } from '@/features/budget/mila/proposed-budget-rows';
 import { BudgetView } from '@/features/budget/budget-view';
 import { isOrgAdmin } from '@/features/members/permissions';
-import { getAiState } from '@/server/ai/queries';
+import { getMilaState } from '@/server/ai/queries';
 import { getActiveMember } from '@/server/auth';
 import { listBudgetEntries } from '@/server/budget/queries';
 import { getEvent, listEventManagers } from '@/server/events/queries';
@@ -36,9 +37,9 @@ async function EventBudget({
   searchParams,
 }: Pick<PageProps<'/events/[eventId]/budget'>, 'params' | 'searchParams'>) {
   const { eventId } = await params;
-  // `?entry=` opens that entry, e.g. from a supplier's page; `?mila=voorstellen` scrolls to Mila's
-  // proposed lines in the table, from her hint on the overview.
-  const { entry: openEntry, mila: openMila } = await searchParams;
+  // `?entry=` opens that entry, e.g. from a supplier's page. (`?mila=voorstellen`, from her hint
+  // on the overview, scrolls to Mila's proposed lines: ProposedBudgetRows reads it.)
+  const { entry: openEntry } = await searchParams;
   const [event, entries, labels, me, managers, t] = await Promise.all([
     getEvent(eventId),
     listBudgetEntries(eventId),
@@ -49,11 +50,10 @@ async function EventBudget({
   ]);
   const canManage = isOrgAdmin(me.role) || managers.some((manager) => manager.userId === me.userId);
   const readOnly = event.status === 'archived';
-  // Only managers link entries to tasks, and they see every task of the event. Mila's proposals
-  // are for them too.
+  // Only managers link entries to tasks, and they see every task of the event.
   const [tasks, suppliers, mila] =
     canManage && !readOnly
-      ? await Promise.all([listTasks(eventId), listSuppliers(), getAiState(eventId)])
+      ? await Promise.all([listTasks(eventId), listSuppliers(), getMilaState(eventId)])
       : [[], [], null];
   const taskOptions = tasks
     .map((task) => ({ id: task.id, title: task.title }))
@@ -67,7 +67,7 @@ async function EventBudget({
   return (
     <div className="flex flex-col gap-4">
       {readOnly && <FormError message={t('budget.readOnly')} />}
-      {mila?.enabled && (
+      {mila && (
         <BudgetMilaBar
           eventId={event.id}
           state={mila}
@@ -87,17 +87,17 @@ async function EventBudget({
         canManage={canManage}
         readOnly={readOnly}
         milaRows={
-          mila?.enabled && (
+          mila && (
             <ProposedBudgetRows
               eventId={event.id}
               state={mila}
               labels={labels}
               tasks={taskOptions}
               suppliers={supplierOptions}
-              scrollToFirst={openMila === 'voorstellen'}
             />
           )
         }
+        milaCount={mila?.suggestions.filter((s) => s.kind === 'budget_line').length ?? 0}
       />
     </div>
   );

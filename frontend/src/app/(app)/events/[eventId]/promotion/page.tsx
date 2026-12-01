@@ -4,12 +4,13 @@ import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { FormError } from '@/components/form-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getMilaContext } from '@/features/ai/mila-context';
 import { AudienceCard } from '@/features/promotion/audience-card';
 import { PromotionBoard } from '@/features/promotion/promotion-board';
+import { getManagerTasksContext } from '@/features/tasks/manager-tasks-context';
 import { todayInBrussels } from '@/features/tasks/task-rules';
 import { TasksProvider } from '@/features/tasks/tasks-context';
 import { utcIsoToBrussels } from '@/lib/format';
+import { getMilaState } from '@/server/ai/queries';
 import { canManageEvent, getEvent } from '@/server/events/queries';
 import { getPromotionState } from '@/server/promotion/queries';
 
@@ -32,11 +33,12 @@ async function EventPromotion({
   params,
 }: Pick<PageProps<'/events/[eventId]/promotion'>, 'params'>) {
   const { eventId } = await params;
-  const [event, state, canManage, mila, t] = await Promise.all([
+  const [event, state, canManage, tasks, mila, t] = await Promise.all([
     getEvent(eventId),
     getPromotionState(eventId),
     canManageEvent(eventId),
-    getMilaContext(eventId),
+    getManagerTasksContext(eventId),
+    getMilaState(eventId),
     getTranslations('promotion'),
   ]);
   const readOnly = event.status === 'archived';
@@ -48,13 +50,15 @@ async function EventPromotion({
       state={state}
       eventStartDate={utcIsoToBrussels(event.startsAt).date}
       today={todayInBrussels()}
+      managed={tasks !== null}
+      milaShown={mila !== null}
     />
   );
 
   return (
     <div className="flex flex-col gap-5">
       {readOnly && <FormError message={t('readOnly')} />}
-      {mila ? <TasksProvider value={mila.tasks}>{board}</TasksProvider> : board}
+      {tasks ? <TasksProvider value={tasks}>{board}</TasksProvider> : board}
       <AudienceCard
         eventId={eventId}
         state={state}

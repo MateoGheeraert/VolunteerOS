@@ -1,10 +1,11 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useAction } from 'next-safe-action/hooks';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { MILA_NAME, MilaBadge } from '@/components/mila';
+import { zCreateTeam } from '@/api/generated/zod.gen';
+import { MilaBadge } from '@/components/mila';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,7 +20,7 @@ import { nextDay } from '@/features/planning/schemas';
 import { useActionFeedback } from '@/features/tasks/tasks-context';
 import { brusselsToUtcIso, utcIsoToBrussels } from '@/lib/format';
 import { acceptTeamSuggestions } from '@/server/ai/planning-actions';
-import type { TeamSuggestion } from './schemas';
+import { CAPACITY_MAX, isCapacity, teamItem, type TeamSuggestion } from './schemas';
 
 interface ShiftRow {
   keep: boolean;
@@ -45,7 +46,7 @@ const toRows = (suggestion: TeamSuggestion): ShiftRow[] =>
 function toShift(row: ShiftRow) {
   const capacity = Number(row.capacity);
   if (!row.date || !row.start || !row.end || row.start === row.end) return null;
-  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 500) return null;
+  if (!isCapacity(capacity)) return null;
   const endDate = row.end <= row.start ? nextDay(row.date) : row.date;
   return {
     startsAt: brusselsToUtcIso(row.date, row.start),
@@ -55,7 +56,7 @@ function toShift(row: ShiftRow) {
 }
 
 /**
- * "Bewerken" on Mila's team card: change the team, edit or untick its shifts, then create it with
+ * "Bewerken en toevoegen" on Mila's team card: change the team, edit or untick its shifts, then create it with
  * the shifts kept, in one go. The backend checks the shifts fall within the event.
  */
 export function TeamSuggestionDialog({
@@ -67,12 +68,12 @@ export function TeamSuggestionDialog({
   suggestion: TeamSuggestion | null;
   onClose: () => void;
 }) {
-  const t = useTranslations('milaPlanning.teamDialog');
+  const t = useTranslations('mila.planning.teamDialog');
   return (
     <Dialog open={suggestion !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg">
         <DialogHeader>
-          <MilaBadge label={t('badge', { name: MILA_NAME })} className="self-start" />
+          <MilaBadge className="self-start" />
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
@@ -98,7 +99,8 @@ function TeamForm({
   suggestion: TeamSuggestion;
   onDone: () => void;
 }) {
-  const t = useTranslations('milaPlanning.teamDialog');
+  const t = useTranslations('mila.planning.teamDialog');
+  const tCommon = useTranslations('common');
   const feedback = useActionFeedback();
   const [name, setName] = useState(suggestion.payload.name);
   const [description, setDescription] = useState(suggestion.payload.description ?? '');
@@ -126,11 +128,11 @@ function TeamForm({
         if (!valid) return;
         save.execute({
           items: [
-            {
-              suggestionId: suggestion.id,
-              team: { name, description, defaultMeetingPoint: meetingPoint },
-              shifts: shifts.filter((shift) => shift !== null),
-            },
+            teamItem(
+              suggestion.id,
+              { name, description, defaultMeetingPoint: meetingPoint },
+              shifts.filter((shift) => shift !== null),
+            ),
           ],
         });
       }}
@@ -138,13 +140,19 @@ function TeamForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm font-bold">
           {t('name')}
-          <Input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          <Input
+            value={name}
+            maxLength={zCreateTeam.shape.name.maxLength ?? undefined}
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm font-bold">
           {t('meetingPoint')}
           <Input
             value={meetingPoint}
-            maxLength={200}
+            maxLength={
+              zCreateTeam.shape.defaultMeetingPoint.unwrap().unwrap().maxLength ?? undefined
+            }
             onChange={(e) => setMeetingPoint(e.target.value)}
           />
         </label>
@@ -152,7 +160,7 @@ function TeamForm({
           {t('teamDescription')}
           <Textarea
             value={description}
-            maxLength={2000}
+            maxLength={zCreateTeam.shape.description.unwrap().unwrap().maxLength ?? undefined}
             rows={2}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -177,19 +185,19 @@ function TeamForm({
               type="checkbox"
               className="size-4 accent-mila"
               checked={row.keep}
-              aria-label={t('keepShift')}
+              aria-label={t('keepShift', { number: index + 1 })}
               onChange={(e) => update(index, { keep: e.target.checked })}
             />
             <Input
               type="date"
-              aria-label={t('date')}
+              aria-label={t('shiftField', { number: index + 1, field: t('date') })}
               value={row.date}
               disabled={!row.keep}
               onChange={(e) => update(index, { date: e.target.value })}
             />
             <Input
               type="time"
-              aria-label={t('start')}
+              aria-label={t('shiftField', { number: index + 1, field: t('start') })}
               value={row.start}
               disabled={!row.keep}
               onChange={(e) => update(index, { start: e.target.value })}
@@ -197,7 +205,7 @@ function TeamForm({
             />
             <Input
               type="time"
-              aria-label={t('end')}
+              aria-label={t('shiftField', { number: index + 1, field: t('end') })}
               value={row.end}
               disabled={!row.keep}
               onChange={(e) => update(index, { end: e.target.value })}
@@ -206,8 +214,8 @@ function TeamForm({
             <Input
               type="number"
               min={1}
-              max={500}
-              aria-label={t('capacity')}
+              max={CAPACITY_MAX}
+              aria-label={t('shiftField', { number: index + 1, field: t('capacity') })}
               value={row.capacity}
               disabled={!row.keep}
               onChange={(e) => update(index, { capacity: e.target.value })}
@@ -220,10 +228,10 @@ function TeamForm({
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>
-          {t('cancel')}
+          {tCommon('cancel')}
         </Button>
         <Button type="submit" variant="mila" disabled={!valid || save.isPending}>
-          <Check aria-hidden />
+          <Plus aria-hidden />
           {t('create', { count: kept.length })}
         </Button>
       </div>

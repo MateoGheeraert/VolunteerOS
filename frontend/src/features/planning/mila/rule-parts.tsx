@@ -4,11 +4,11 @@ import { useTranslations } from 'next-intl';
 import type { RulePersonPick } from '@/api/generated/types.gen';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
-import { SOFT_RULES, type RuleKind } from './schemas';
+import { SOFT_RULES, type RuleKind, type RuleScope } from './schemas';
 
 /** What a rule says, after the person's name: "niet vóór 18:00", "liefst samen met Jan". */
 export function useRuleText() {
-  const t = useTranslations('milaPlanning.rule');
+  const t = useTranslations('mila.planning.rule');
   return (rule: {
     kind: RuleKind;
     teamName?: string | null;
@@ -26,7 +26,7 @@ export function useRuleText() {
 
 /** A rule's kind: a must (hard) or a wish (soft). */
 export function RuleStrength({ kind }: { kind: RuleKind }) {
-  const t = useTranslations('milaPlanning.rules');
+  const t = useTranslations('mila.planning.rules');
   const soft = SOFT_RULES.includes(kind);
   return (
     <span
@@ -55,7 +55,7 @@ export function PersonPick({
   onChange: (volunteerId: string) => void;
   disabled?: boolean;
 }) {
-  const t = useTranslations('milaPlanning.rules');
+  const t = useTranslations('mila.planning.rules');
   if (pick.volunteerId)
     return <span className="font-bold">{pick.candidates[0]?.name ?? pick.name}</span>;
   return (
@@ -87,20 +87,20 @@ export function ScopeSelect({
   disabled,
   className = 'w-48',
 }: {
-  value: 'organization' | 'event';
-  onChange: (scope: 'organization' | 'event') => void;
+  value: RuleScope;
+  onChange: (scope: RuleScope) => void;
   disabled?: boolean;
   /** The width; compact next to a rule, full in a form. */
   className?: string;
 }) {
-  const t = useTranslations('milaPlanning.rules');
+  const t = useTranslations('mila.planning.rules');
   return (
     <span className={cn('inline-block', className)}>
       <NativeSelect
         aria-label={t('scopeLabel')}
         value={value}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value as 'organization' | 'event')}
+        onChange={(event) => onChange(event.target.value as RuleScope)}
         className="h-8 text-xs"
       >
         <option value="organization">{t('scope.organization')}</option>

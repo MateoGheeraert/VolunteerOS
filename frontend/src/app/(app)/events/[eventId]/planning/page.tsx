@@ -3,11 +3,11 @@ import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { FormError } from '@/components/form-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PlanningWithMila } from '@/features/ai/planning/planning-mila-bar';
+import { PlanningWithMila } from '@/features/planning/mila/planning-with-mila';
 import { isOrgAdmin } from '@/features/members/permissions';
 import { PlanningBoard } from '@/features/planning/planning-board';
 import { getActiveMember } from '@/server/auth';
-import { getAiState } from '@/server/ai/queries';
+import { getMilaState } from '@/server/ai/queries';
 import { getEvent, listEventManagers } from '@/server/events/queries';
 import { getPlanning, listPlanningRules } from '@/server/planning/queries';
 
@@ -37,22 +37,14 @@ async function EventPlanning({ params }: Pick<PageProps<'/events/[eventId]/plann
   ]);
   const canManage = isOrgAdmin(me.role) || managers.some((manager) => manager.userId === me.userId);
   const readOnly = event.status === 'archived';
-  const [state, rules] = canManage
-    ? await Promise.all([getAiState(eventId), listPlanningRules(eventId)])
-    : [null, []];
+  const mila = await getMilaState(eventId);
+  const rules = mila ? await listPlanningRules(eventId) : [];
 
   return (
     <div className="flex flex-col gap-4">
       {readOnly && <FormError message={t('planning.readOnly')} />}
-      {state?.enabled ? (
-        <PlanningWithMila
-          event={event}
-          planning={planning}
-          state={state}
-          rules={rules}
-          canManage={canManage}
-          readOnly={readOnly}
-        />
+      {mila ? (
+        <PlanningWithMila event={event} planning={planning} state={mila} rules={rules} />
       ) : (
         <PlanningBoard
           event={event}

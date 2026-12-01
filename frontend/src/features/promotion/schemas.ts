@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  AcceptPromoActions,
   AiSuggestion,
   EventAudience,
   Label,
@@ -131,31 +132,19 @@ export function promoActionToTaskForm(action: PromoAction, labels: Label[]): Tas
   };
 }
 
-/** Accepting promo actions without editing them: the action is the task. */
-export const acceptPromoAsIsSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        suggestionId: z.uuid(),
-        title: z.string().min(1).max(200),
-        description: z.string().max(2000),
-        dueDate: z.string(),
-        addBudgetLine: z.boolean(),
-      }),
-    )
-    .min(1)
-    .max(20),
-});
-
-export const asIsPromoItem = (action: PromoAction, addBudgetLine: boolean) => ({
+/** Accepting a promo action without editing it: the action is the task. */
+export const asIsPromoItem = (
+  action: PromoAction,
+  addBudgetLine: boolean,
+): AcceptPromoActions['items'][number] => ({
   suggestionId: action.id,
-  title: action.payload.title,
-  description: action.payload.howTo,
-  dueDate: action.payload.dueDate,
+  task: {
+    title: action.payload.title,
+    description: action.payload.howTo || null,
+    dueDate: action.payload.dueDate,
+  },
   addBudgetLine: addBudgetLine && action.payload.estimatedCostCents > 0,
 });
-
-export const requestPlanSchema = z.object({ instruction: z.string().trim().max(500) });
 
 // ── Timeline ───────────────────────────────────────────────────────────────────────────────────
 

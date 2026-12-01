@@ -65,7 +65,11 @@ import {
   notifyVolunteer,
   unassign,
 } from '@/server/planning/actions';
-import { AcceptShiftDrafts, MilaDraftChip, type Proposal } from '@/features/ai/planning/allocation';
+import {
+  AcceptShiftDrafts,
+  MilaDraftChip,
+  type Proposal,
+} from '@/features/planning/mila/allocation';
 import { useConfirm } from './confirm-dialog';
 import {
   checkPlacement,
@@ -1375,7 +1379,7 @@ function VolunteerCard({
       {proposal && drafts.length > 0 && (
         <div className="flex w-full items-center justify-between gap-2 border-t border-mila-tint-strong/60 pt-2">
           <span className="text-xs font-bold text-mila-ink">
-            {t('milaPlanning.allocation.personDrafts', {
+            {t('mila.planning.allocation.personDrafts', {
               shifts: drafts
                 .map((draft) => {
                   const shift = shifts.find((s) => s.id === draft.shiftId);
@@ -1392,10 +1396,10 @@ function VolunteerCard({
               variant="mila-soft"
               disabled={proposal.busy}
               onClick={() => proposal.accept(drafts)}
-              aria-label={t('milaPlanning.allocation.acceptPerson', { name: application.name })}
+              aria-label={t('mila.planning.allocation.acceptPerson', { name: application.name })}
             >
-              <Check data-icon="inline-start" aria-hidden />
-              {t('milaPlanning.allocation.take')}
+              <Plus data-icon="inline-start" aria-hidden />
+              {t('mila.common.add')}
             </Button>
           )}
         </div>

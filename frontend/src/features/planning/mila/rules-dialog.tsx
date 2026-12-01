@@ -6,7 +6,6 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { Planning, PlanningRule } from '@/api/generated/types.gen';
-import { MilaSuggestionList } from '@/components/mila';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useMarkSuggestionsSeen } from '@/features/ai/use-mark-suggestions-seen';
 import { useConfirm } from '@/features/planning/confirm-dialog';
 import { useActionFeedback } from '@/features/tasks/tasks-context';
 import {
@@ -25,15 +25,17 @@ import {
   deletePlanningRule,
   updatePlanningRule,
 } from '@/server/ai/planning-actions';
-import { RuleCard } from './note-rule-card';
+import { NoteRules } from './note-rule-card';
 import { RuleStrength, ScopeSelect, useRuleText } from './rule-parts';
 import {
+  MAX_SHIFTS_LIMIT,
   PAIR_RULES,
   RULE_KINDS,
   TEAM_RULES,
   TIME_RULES,
   toRuleBody,
   type RuleKind,
+  type RuleScope,
   type RuleSuggestion,
 } from './schemas';
 
@@ -49,7 +51,6 @@ export function RulesDialog({
   rules,
   noteRules = [],
   planning,
-  readOnly,
 }: {
   eventId: string;
   open: boolean;
@@ -58,15 +59,16 @@ export function RulesDialog({
   /** Rules Mila read in the volunteers' notes, to keep or ignore. */
   noteRules?: RuleSuggestion[];
   planning: Planning;
-  readOnly: boolean;
 }) {
-  const t = useTranslations('milaPlanning.rules');
+  const t = useTranslations('mila.planning.rules');
   const ruleText = useRuleText();
   const feedback = useActionFeedback();
   const [confirmDialog, confirm] = useConfirm();
   const [editing, setEditing] = useState<PlanningRule | 'new' | null>(null);
   const tAll = useTranslations();
   const [deleting, setDeleting] = useState<string | null>(null);
+  // Rules from notes are on screen only while this dialog is open.
+  useMarkSuggestionsSeen(eventId, open ? noteRules : []);
 
   const groups = [
     { key: 'event', title: t('eventRules'), rules: rules.filter((r) => r.scope === 'event') },
@@ -77,14 +79,13 @@ export function RulesDialog({
     },
   ];
 
+  const describe = (rule: PlanningRule) =>
+    `${rule.volunteer.name}: ${ruleText({ ...rule, otherName: rule.otherVolunteer?.name })}`;
+
   const askDelete = async (rule: PlanningRule) => {
     const ok = await confirm({
       title: t('deleteTitle'),
-      body: (
-        <span>
-          {rule.volunteer.name}: {ruleText({ ...rule, otherName: rule.otherVolunteer?.name })}
-        </span>
-      ),
+      body: <span>{describe(rule)}</span>,
       confirmLabel: t('delete'),
       destructive: true,
     });
@@ -115,23 +116,7 @@ export function RulesDialog({
           />
         ) : (
           <div className="flex flex-col gap-5">
-            {noteRules.length > 0 && (
-              <section className="flex flex-col gap-2">
-                <h3 className="text-sm font-bold text-mila-ink">
-                  {t('fromNotesTitle', { count: noteRules.length })}
-                </h3>
-                <MilaSuggestionList>
-                  {noteRules.map((suggestion) => (
-                    <RuleCard
-                      key={suggestion.id}
-                      eventId={eventId}
-                      suggestion={suggestion}
-                      disabled={readOnly}
-                    />
-                  ))}
-                </MilaSuggestionList>
-              </section>
-            )}
+            {noteRules.length > 0 && <NoteRules eventId={eventId} suggestions={noteRules} />}
             {rules.length === 0 && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
             {groups.map(
               (group) =>
@@ -152,34 +137,32 @@ export function RulesDialog({
                           {rule.copiedFromPreviousEdition && (
                             <Badge variant="secondary">{t('copied')}</Badge>
                           )}
-                          {!readOnly && (
-                            <span className="flex gap-1">
-                              <Button
-                                size="icon-xs"
-                                variant="ghost"
-                                aria-label={t('edit')}
-                                onClick={() => setEditing(rule)}
-                              >
-                                <Pencil aria-hidden />
-                              </Button>
-                              <Button
-                                size="icon-xs"
-                                variant="ghost"
-                                aria-label={t('delete')}
-                                disabled={deleting !== null}
-                                onClick={() => void askDelete(rule)}
-                              >
-                                <Trash2 aria-hidden />
-                              </Button>
-                            </span>
-                          )}
+                          <span className="flex gap-1">
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={t('editRule', { rule: describe(rule) })}
+                              onClick={() => setEditing(rule)}
+                            >
+                              <Pencil aria-hidden />
+                            </Button>
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={t('deleteRule', { rule: describe(rule) })}
+                              disabled={deleting !== null}
+                              onClick={() => void askDelete(rule)}
+                            >
+                              <Trash2 aria-hidden />
+                            </Button>
+                          </span>
                         </li>
                       ))}
                     </ul>
                   </section>
                 ),
             )}
-            {!readOnly && planning.applications.length > 0 && (
+            {planning.applications.length > 0 && (
               <Button variant="secondary" className="self-start" onClick={() => setEditing('new')}>
                 <Plus data-icon="inline-start" aria-hidden />
                 {t('add')}
@@ -204,11 +187,11 @@ function RuleForm({
   planning: Planning;
   onDone: () => void;
 }) {
-  const t = useTranslations('milaPlanning.rules');
+  const t = useTranslations('mila.planning.rules');
   const tAll = useTranslations();
   const feedback = useActionFeedback();
   const [kind, setKind] = useState<RuleKind>(rule?.kind ?? 'not_team');
-  const [scope, setScope] = useState<'organization' | 'event'>(rule?.scope ?? 'organization');
+  const [scope, setScope] = useState<RuleScope>(rule?.scope ?? 'organization');
   const [volunteerId, setVolunteerId] = useState(rule?.volunteer.id ?? '');
   const [otherVolunteerId, setOther] = useState(rule?.otherVolunteer?.id ?? '');
   const [teamName, setTeamName] = useState(rule?.teamName ?? planning.teams[0]?.name ?? '');
@@ -309,7 +292,7 @@ function RuleForm({
             <Input
               type="number"
               min={0}
-              max={50}
+              max={MAX_SHIFTS_LIMIT}
               value={maxShifts}
               onChange={(e) => setMaxShifts(e.target.value)}
             />
