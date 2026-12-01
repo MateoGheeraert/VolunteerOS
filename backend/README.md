@@ -66,7 +66,15 @@ The API listens on http://127.0.0.1:4000. Every request needs the `x-internal-se
 curl -H "x-internal-secret: <INTERNAL_API_SECRET>" http://127.0.0.1:4000/api/events
 ```
 
-OpenAPI docs (outside production): `/api/docs`, JSON at `/api/openapi.json`.
+### API reference
+
+http://localhost:4000/api/docs (Scalar, outside production) lists every endpoint, ours and Better Auth's, and lets you try them out:
+
+1. Open it on `localhost`, not `127.0.0.1`: the session cookie belongs to `localhost`.
+2. Fill in `INTERNAL_API_SECRET` from `.env` as `x-internal-secret`, once per document. This browser remembers it.
+3. Sign in: in the app on :3000 (the cookie is shared), or with `POST /sign-in/email` in the Better Auth document. Requests then run as that user, on the dev database.
+
+The page itself opens without the secret and never contains it; it may only call this API ([api-docs.ts](src/common/api-docs.ts)). The JSON is at `/api/openapi.json`.
 
 ## Scripts
 
