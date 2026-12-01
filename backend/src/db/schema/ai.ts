@@ -91,6 +91,16 @@ export const aiSuggestionStatusEnum = pgEnum('ai_suggestion_status', [
   'rejected',
   'dismissed_stale',
 ]);
+/**
+ * Why a run failed, for the organizer: `cap_reached` (the month's AI budget is used up),
+ * `unavailable` (AI is off, or no model could answer), `failed` (anything else: the run wasn't
+ * possible any more, it got lost, or a bug).
+ */
+export const aiRunFailureReasonEnum = pgEnum('ai_run_failure_reason', [
+  'cap_reached',
+  'unavailable',
+  'failed',
+]);
 
 export const aiMemorySourceEnum = pgEnum('ai_memory_source', ['organizer_answer', 'inference']);
 export const aiMemoryConfidenceEnum = pgEnum('ai_memory_confidence', ['low', 'medium', 'high']);
@@ -106,6 +116,7 @@ export const aiUsageOutcomeEnum = pgEnum('ai_usage_outcome', [
 export type AiFeature = (typeof aiFeatureEnum.enumValues)[number];
 export type AiTrigger = (typeof aiTriggerEnum.enumValues)[number];
 export type AiRunStatus = (typeof aiRunStatusEnum.enumValues)[number];
+export type AiRunFailureReason = (typeof aiRunFailureReasonEnum.enumValues)[number];
 export type AiSuggestionKind = (typeof aiSuggestionKindEnum.enumValues)[number];
 export type AiSuggestionStatus = (typeof aiSuggestionStatusEnum.enumValues)[number];
 export type AiMemorySource = (typeof aiMemorySourceEnum.enumValues)[number];
@@ -136,6 +147,8 @@ export const aiRun = pgTable(
     instruction: text('instruction'),
     /** Why a run failed, for debugging. Never shown to organizers. */
     error: text('error'),
+    /** Why a run failed, for organizers; set exactly when it failed. */
+    failureReason: aiRunFailureReasonEnum('failure_reason'),
     createdAt,
     startedAt: timestamp('started_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
@@ -146,6 +159,10 @@ export const aiRun = pgTable(
     uniqueIndex('ai_run_unfinished_uidx')
       .on(t.eventId, t.feature)
       .where(sql`${t.status} in ('queued', 'running')`),
+    check(
+      'ai_run_failure_reason_when_failed',
+      sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`,
+    ),
   ],
 );
 
