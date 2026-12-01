@@ -51,27 +51,9 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Migrations match the schema
-        # Generating from an up-to-date schema writes nothing. A new file means someone changed
-        # src/db/schema without running `pnpm db:generate`.
-        env:
-          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
-        run: |
-          pnpm db:generate
-          if [ -n "$(git status --porcelain src/db/migrations)" ]; then
-            echo "::error::Schema changes without a migration. Run 'pnpm db:generate' and commit the result."
-            git status --porcelain src/db/migrations
-            exit 1
-          fi
-
-      - name: OpenAPI document is up to date
+      - name: Migrations and openapi.json are up to date
         # The frontend generates its API client from backend/openapi.json.
-        run: |
-          pnpm openapi:export
-          if ! git diff --exit-code openapi.json; then
-            echo "::error::backend/openapi.json is out of date. Run 'pnpm openapi:export' and commit the result."
-            exit 1
-          fi
+        run: pnpm check:generated
 
   backend-integration:
     name: Backend · integration tests
