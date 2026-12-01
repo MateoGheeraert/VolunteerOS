@@ -1094,7 +1094,7 @@ Decided November 2026 (replaces the earlier Next.js + tRPC plan):
 
 - **REST, with the Drizzle tables as the single source of truth.** Each feature derives its request/response Zod schemas from its tables with `drizzle-zod`. Nest validates them natively with `StandardSchemaValidationPipe` (`@Body({ schema })`), and `@nestjs/swagger` turns the same schemas into OpenAPI. The document is committed as `backend/openapi.json`, CI checks that it is up to date, and the frontend generates its typed client (and form schemas) from it. There is no shared code package between backend and frontend.
 - **Next.js is the only way in (backend-for-frontend).** Browsers never call Nest. Next.js server components, server actions and route handlers call Nest with the typed client and forward the user's cookie. `/api/auth/*` is forwarded by a Next.js route handler (`frontend/src/app/api/auth/[...all]/route.ts`; a plain rewrite can't add the internal secret), so the session cookie stays first-party on the Next.js origin.
-- **Nest is private.** It listens on a private network only, with CORS disabled. Every request must carry the shared `X-Internal-Secret` header (except `/api/health`). This is defense in depth: Nest still authenticates and authorizes every request itself.
+- **Nest is private.** It listens on a private network only, with CORS disabled. Every request must carry the shared `X-Internal-Secret` header (except `/api/health` and, outside production, the API reference). This is defense in depth: Nest still authenticates and authorizes every request itself.
 - **pnpm workspaces**: `backend`, `frontend`.
 - **CI** (GitHub Actions): format, lint (oxlint, type-aware), type checks, unit and integration tests (Testcontainers), migration and OpenAPI sync checks, and the Docker build.
 
@@ -1175,7 +1175,7 @@ Required capabilities:
 
 **Decision (November 2026): emails are sent inside the request.** The only emails when this was decided were organization invitations and password resets, both sent while the user waits. They are sent inside the request, with quick retries and an idempotency key, and every send is logged in `email_delivery`. If sending fails after the retries, the request fails, so the organizer knows to try again (a failed invitation is canceled, never left pending).
 
-Revisit when the first scheduled or bulk email arrives (reminders, assignment confirmations to many volunteers): move those to pg-boss. The worker will call the same `EmailService.send`, so templates and the delivery log stay as they are.
+**Open:** whether scheduled and bulk emails move to a job queue. Sending the schedule already emails every volunteer, one by one inside the request, which is the moment this was to be decided. pg-boss (below) runs already; nothing is decided for emails. A worker would call the same `EmailService.send`, so templates and the delivery log stay as they are.
 
 **Decision (November 2026): pg-boss**, for the AI agent's runs, which start on their own (an event is created, a question is answered). Chosen over Graphile Worker and the hosted services because:
 
@@ -2137,7 +2137,7 @@ Avoid premature abstraction and overengineering.
 The following decisions are NOT final:
 
 - Exact hosting provider.
-- When emails move to the job queue (see "Background Jobs").
+- Whether and when emails move to a job queue (see "Background Jobs").
 - A platform admin role (VolunteerOS staff, above organization owners) with admin features such as an in-app log of every sent email. Until then, the React Email preview server and the `email_delivery` table serve that purpose.
 - Final authentication integration details.
 - The framework for Mila's chat: the AI SDK or Mastra, decided by the spike in the chat ticket (see "AI" in section 11).

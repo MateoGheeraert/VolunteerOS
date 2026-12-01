@@ -8,6 +8,8 @@ The structure and its rules are in [backend/README.md](backend/README.md). A rev
 
 - **Tenant isolation**: every repository method takes the `organizationId` (or an already-authorized event id). An integration test shows another organization gets a 404.
 - **Authorization on the server**: the rule lives in `src/authz/policies.ts` or the service. Client-side checks are only for the user's convenience.
+- **Personal data of volunteers** is protected: it stays out of logs, URLs and public responses, and only people who need it can read it.
+- **The agreed stack** (section 11 of [docs/info.md](docs/info.md)) is used; a new library or service needs a reason in the change.
 - **Soft deletes**: every read filters with `notDeleted(table)`, joins included.
 - **Activity log**: every write calls `recordActivity` in its own transaction, with no personal data in `values`.
 - **Schemas come from the tables** through drizzle-zod, not typed twice.
