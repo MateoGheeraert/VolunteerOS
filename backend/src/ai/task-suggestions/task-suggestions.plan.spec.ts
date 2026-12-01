@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Citation } from '../ai.types.js';
 import {
+  MAX_OPEN_TASKS,
   planTaskSuggestions,
   staleSuggestionKeys,
   type PlanState,
 } from './task-suggestions.plan.js';
-import type { TaskSuggestionOutput } from './task-suggestions.schema.js';
+import type { TaskSuggestionOutput } from './task-suggestions.output-schema.js';
 
 const refs = new Map<string, Citation>([
   ['E', { type: 'event', id: 'event-1', label: 'Kerstmarkt 2026' }],
@@ -18,6 +19,7 @@ const state = (overrides: Partial<PlanState> = {}): PlanState => ({
   existingTaskTitles: [],
   emptyEventFields: ['description', 'location', 'expectedAttendance'],
   openQuestionCount: 0,
+  openTaskKeys: new Set(),
   existingMemoryContents: [],
   ...overrides,
 });
@@ -41,6 +43,19 @@ const task = (overrides: Partial<TaskSuggestionOutput['tasks'][number]> = {}) =>
 });
 
 describe('planTaskSuggestions: tasks', () => {
+  it('drops a task or question without words: one would fail the whole run', () => {
+    const plan = planTaskSuggestions(
+      output({
+        tasks: [task({ title: '  ' }), task()],
+        questions: [{ question: ' ', options: [], eventField: null, reason: 'x' }],
+      }),
+      refs,
+      state(),
+    );
+    expect(plan.suggestions.map((s) => s.title)).toEqual(['Tent huren']);
+    expect(plan.dropped.map((d) => d.reason)).toEqual(['invalid_value', 'invalid_value']);
+  });
+
   it('turns a backed task into a pending suggestion with its citations', () => {
     const plan = planTaskSuggestions(output({ tasks: [task()] }), refs, state());
     expect(plan.suggestions).toEqual([
@@ -311,6 +326,28 @@ describe('planTaskSuggestions: memories', () => {
       'Feit 5',
     ]);
     expect(plan.dropped).toEqual([{ kind: 'memory', title: 'Feit 6', reason: 'too_many' }]);
+  });
+});
+
+describe('how many tasks are open', () => {
+  const many = Array.from({ length: 10 }, (_, index) => task({ title: `Nieuw ${index}` }));
+  const open = (count: number) =>
+    new Set(Array.from({ length: count }, (_, index) => `task:open ${index}`));
+
+  it('never opens more than can be accepted at once, earlier ones included', () => {
+    const plan = planTaskSuggestions(
+      output({ tasks: many }),
+      refs,
+      state({ openTaskKeys: open(MAX_OPEN_TASKS - 3) }),
+    );
+    expect(plan.suggestions.map((s) => s.title)).toEqual(['Nieuw 0', 'Nieuw 1', 'Nieuw 2']);
+    expect(plan.dropped.every((item) => item.reason === 'too_many')).toBe(true);
+  });
+
+  it('does not count one that is already open twice', () => {
+    const openTaskKeys = new Set([...open(MAX_OPEN_TASKS - 1), 'task:nieuw 0']);
+    const plan = planTaskSuggestions(output({ tasks: many }), refs, state({ openTaskKeys }));
+    expect(plan.suggestions.map((s) => s.title)).toEqual(['Nieuw 0']);
   });
 });
 

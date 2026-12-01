@@ -1,3 +1,4 @@
+import { addDays } from '../../common/brussels-time.js';
 import type {
   AiEventField,
   Citation,
@@ -6,7 +7,9 @@ import type {
   UpdateEventPayload,
 } from '../ai.types.js';
 import { normalizeEventFieldValue } from '../event-fields.js';
-import type { TaskSuggestionOutput } from './task-suggestions.schema.js';
+import { resolveCites } from '../shared/cites.js';
+import { normalizeText } from '../shared/text.js';
+import type { TaskSuggestionOutput } from './task-suggestions.output-schema.js';
 
 /** What the planner needs to know about the event right now. Dates are Brussels calendar days. */
 export interface PlanState {
@@ -15,6 +18,8 @@ export interface PlanState {
   existingTaskTitles: string[];
   emptyEventFields: AiEventField[];
   openQuestionCount: number;
+  /** Dedup keys of the task suggestions that stay open next to the new ones. */
+  openTaskKeys: ReadonlySet<string>;
   existingMemoryContents: string[];
 }
 
@@ -55,20 +60,24 @@ export function planTaskSuggestions(
 ): Plan {
   const suggestions: PlannedSuggestion[] = [];
   const dropped: DroppedItem[] = [];
-  const existingTasks = new Set(state.existingTaskTitles.map(normalize));
+  const existingTasks = new Set(state.existingTaskTitles.map(normalizeText));
   const seen = new Set<string>();
+  let openTasks = state.openTaskKeys.size;
   for (const task of output.tasks) {
-    const key = `task:${normalize(task.title)}`;
-    const citations = resolve(task.cites, refs);
+    const key = `task:${normalizeText(task.title)}`;
+    const citations = resolveCites(task.cites, refs);
     let reason: DroppedItem['reason'] | null = null;
-    if (!citations) reason = 'unbacked';
-    else if (existingTasks.has(normalize(task.title))) reason = 'exists';
+    if (!task.title.trim()) reason = 'invalid_value';
+    else if (!citations) reason = 'unbacked';
+    else if (existingTasks.has(normalizeText(task.title))) reason = 'exists';
     else if (seen.has(key)) reason = 'duplicate';
+    else if (!state.openTaskKeys.has(key) && openTasks >= MAX_OPEN_TASKS) reason = 'too_many';
     if (reason || !citations) {
       dropped.push({ kind: 'task_suggestion', title: task.title, reason: reason ?? 'unbacked' });
       continue;
     }
     seen.add(key);
+    if (!state.openTaskKeys.has(key)) openTasks++;
     const dueDate =
       task.daysBeforeEvent === null ? null : addDays(state.eventStartDate, -task.daysBeforeEvent);
     // Within the payload schema's limits: one over-long row would make every read fail.
@@ -94,9 +103,10 @@ export function planTaskSuggestions(
     const title = item.question.trim();
     const key = item.eventField
       ? `question:field:${item.eventField}`
-      : `question:${normalize(item.question)}`;
+      : `question:${normalizeText(item.question)}`;
     let reason: DroppedItem['reason'] | null = null;
-    if (item.eventField && !emptyFields.has(item.eventField)) reason = 'field_filled';
+    if (!title) reason = 'invalid_value';
+    else if (item.eventField && !emptyFields.has(item.eventField)) reason = 'field_filled';
     else if (seen.has(key)) reason = 'duplicate';
     else if (openQuestions >= MAX_OPEN_QUESTIONS) reason = 'too_many';
     if (reason) {
@@ -124,7 +134,7 @@ export function planTaskSuggestions(
 
   for (const item of output.eventUpdates) {
     const key = `field:${item.field}`;
-    const citations = resolve(item.cites, refs);
+    const citations = resolveCites(item.cites, refs);
     const value = normalizeEventFieldValue(item.field, item.value);
     let reason: DroppedItem['reason'] | null = null;
     if (!emptyFields.has(item.field)) reason = 'field_filled';
@@ -148,10 +158,10 @@ export function planTaskSuggestions(
   }
 
   const memories: PlannedMemory[] = [];
-  const knownFacts = new Set(state.existingMemoryContents.map(normalize));
+  const knownFacts = new Set(state.existingMemoryContents.map(normalizeText));
   for (const item of output.memories) {
-    const fact = normalize(item.content);
-    const citations = resolve(item.cites, refs);
+    const fact = normalizeText(item.content);
+    const citations = resolveCites(item.cites, refs);
     let reason: DroppedItem['reason'] | null = null;
     if (!citations) reason = 'unbacked';
     else if (knownFacts.has(fact)) reason = 'exists';
@@ -176,9 +186,12 @@ export function planTaskSuggestions(
  * The pending cards whose cause went away: the task was created by hand, or the field they ask
  * about or fill in got a value. Questions without a field never go stale by themselves.
  */
-export function staleSuggestionKeys(pendingKeys: string[], state: PlanState): string[] {
+export function staleSuggestionKeys(
+  pendingKeys: string[],
+  state: Pick<PlanState, 'existingTaskTitles' | 'emptyEventFields'>,
+): string[] {
   const existingTasks = new Set(
-    state.existingTaskTitles.map((title) => `task:${normalize(title)}`),
+    state.existingTaskTitles.map((title) => `task:${normalizeText(title)}`),
   );
   const emptyFields = new Set<string>(state.emptyEventFields);
   return pendingKeys.filter((key) => {
@@ -188,25 +201,14 @@ export function staleSuggestionKeys(pendingKeys: string[], state: PlanState): st
   });
 }
 
+/**
+ * Task suggestions open at once, new and earlier ones together: they can always be accepted in one
+ * request.
+ */
+export const MAX_OPEN_TASKS = 50;
+
 /** New memories one run may write, so a chatty model can't flood them. */
 export const MAX_NEW_MEMORIES = 5;
 
 /** Questions are for filling gaps, not an interview: never more than this many open at once. */
 export const MAX_OPEN_QUESTIONS = 3;
-
-/** The cited records, or null when nothing is cited or any reference is unknown. */
-function resolve(cites: string[], refs: ReadonlyMap<string, Citation>): Citation[] | null {
-  const unique = [...new Set(cites)];
-  if (unique.length === 0) return null;
-  const citations = unique.map((ref) => refs.get(ref));
-  return citations.every((citation) => citation !== undefined) ? citations : null;
-}
-
-const normalize = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
-
-/** `YYYY-MM-DD` plus `days`, as a calendar date (no time zone involved). */
-function addDays(date: string, days: number): string {
-  const result = new Date(`${date}T00:00:00Z`);
-  result.setUTCDate(result.getUTCDate() + days);
-  return result.toISOString().slice(0, 10);
-}

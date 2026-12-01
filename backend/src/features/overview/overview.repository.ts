@@ -1,6 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, countDistinct, desc, eq, inArray, isNotNull, max } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  max,
+  sql,
+} from 'drizzle-orm';
 import type { Database } from '../../db/database.js';
 import {
   aiRun,
@@ -14,6 +25,7 @@ import {
   team,
   user,
   volunteerApplication,
+  type AiFeature,
   type AssignmentStatus,
 } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
@@ -151,22 +163,30 @@ export class OverviewRepository {
     return row?.value ?? 0;
   }
 
-  /** The newest task-suggestion runs: the unfinished one (if any) and the last finished one. */
-  async findMissingRuns(eventId: string) {
-    const runs = await this.db
-      .select({ id: aiRun.id, status: aiRun.status, finishedAt: aiRun.finishedAt })
+  /** The last finished task-suggestion run. */
+  async lastFindMissing(eventId: string): Promise<{ id: string; finishedAt: Date } | null> {
+    const [run] = await this.db
+      .select({ id: aiRun.id, finishedAt: aiRun.finishedAt })
       .from(aiRun)
-      .where(and(eq(aiRun.eventId, eventId), eq(aiRun.feature, 'task_suggestions')))
+      .where(
+        and(
+          eq(aiRun.eventId, eventId),
+          eq(aiRun.feature, 'task_suggestions'),
+          eq(aiRun.status, 'succeeded'),
+        ),
+      )
       .orderBy(desc(aiRun.createdAt))
-      .limit(10);
-    const running = runs.some((run) => run.status === 'queued' || run.status === 'running');
-    const finished = runs.find((run) => run.status === 'succeeded' && run.finishedAt !== null);
-    return {
-      running,
-      lastFinished: finished?.finishedAt
-        ? { id: finished.id, finishedAt: finished.finishedAt }
-        : null,
-    };
+      .limit(1);
+    return run?.finishedAt ? { id: run.id, finishedAt: run.finishedAt } : null;
+  }
+
+  /** The features Mila is working on right now. */
+  async runningFeatures(eventId: string): Promise<Set<AiFeature>> {
+    const rows = await this.db
+      .selectDistinct({ feature: aiRun.feature })
+      .from(aiRun)
+      .where(and(eq(aiRun.eventId, eventId), inArray(aiRun.status, ['queued', 'running'])));
+    return new Set(rows.map((row) => row.feature));
   }
 
   /** Pending suggestions per kind, with the newest one's time. */
@@ -176,6 +196,32 @@ export class OverviewRepository {
       .from(aiSuggestion)
       .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.status, 'pending')))
       .groupBy(aiSuggestion.kind);
+  }
+
+  /** Mila's pending budget lines: how many, how many last edition had, and the newest one's time. */
+  async pendingBudgetLines(eventId: string) {
+    const [row] = await this.db
+      .select({
+        count: count(),
+        fromPreviousEdition:
+          sql<number>`count(*) filter (where ${aiSuggestion.payload}->>'origin' = 'previous_edition')`.mapWith(
+            Number,
+          ),
+        newestAt: max(aiSuggestion.createdAt),
+      })
+      .from(aiSuggestion)
+      .where(
+        and(
+          eq(aiSuggestion.eventId, eventId),
+          eq(aiSuggestion.kind, 'budget_line'),
+          eq(aiSuggestion.status, 'pending'),
+        ),
+      );
+    return {
+      count: row?.count ?? 0,
+      fromPreviousEdition: row?.fromPreviousEdition ?? 0,
+      newestAt: row?.newestAt ?? null,
+    };
   }
 
   async dismissedHints(userId: string, eventId: string): Promise<Map<string, string>> {

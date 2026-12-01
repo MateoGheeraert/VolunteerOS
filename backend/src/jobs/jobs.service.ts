@@ -15,11 +15,17 @@ import type { Transaction } from '../db/database.js';
  * pg-boss keeps its own tables in the `pgboss` schema; drizzle-kit only manages `public`.
  */
 export const QUEUES = {
-  /** One AI feature run (src/ai). Retried with backoff; the run row records the outcome. */
+  /**
+   * One AI feature run (src/ai). Retried with backoff; the run row records the outcome. A run
+   * makes one AiClient call: at worst 2 models x 2 tries x AI_CALL_TIMEOUT_MS (60 s, retries
+   * included) = 4 minutes, so the job expires only well after that.
+   */
   aiRun: {
     name: 'ai-run',
-    options: { retryLimit: 3, retryDelay: 15, retryBackoff: true, expireInSeconds: 180 },
+    options: { retryLimit: 3, retryDelay: 15, retryBackoff: true, expireInSeconds: 300 },
   },
+  /** Every 10 minutes: fails AI runs that got lost. Safe to run twice; the next one catches up. */
+  aiRunSweep: { name: 'ai-run-sweep', options: { retryLimit: 0, expireInSeconds: 60 } },
   /**
    * Daily: removes deleted and abandoned files from storage (src/features/uploads). Safe to run
    * twice; a failed run is retried, and the next day's run picks up what's left.
@@ -32,6 +38,7 @@ export const QUEUES = {
 
 export interface JobData {
   aiRun: { runId: string };
+  aiRunSweep: Record<string, never>;
   uploadCleanup: Record<string, never>;
 }
 export type QueueKey = keyof typeof QUEUES;
@@ -64,6 +71,8 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     await this.boss.start();
     for (const queue of Object.values(QUEUES)) {
       await this.boss.createQueue(queue.name, queue.options);
+      // Creating leaves a queue that exists as it is: give it the options of this version.
+      await this.boss.updateQueue(queue.name, queue.options);
     }
   }
 

@@ -9,12 +9,15 @@ import { MilaAvatar } from './mila-avatar';
 export function MilaBubble({
   message,
   detail,
+  badge,
   asListItem = false,
   className,
   children,
 }: {
   message: ReactNode;
   detail?: ReactNode;
+  /** Above her words: marks a proposal. */
+  badge?: ReactNode;
   asListItem?: boolean;
   className?: string;
   children?: ReactNode;
@@ -24,6 +27,7 @@ export function MilaBubble({
     <Root className={cn('flex items-start gap-3', className)}>
       <MilaAvatar size="sm" className="mt-1" />
       <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-card rounded-tl-sm bg-card p-4 shadow-soft">
+        {badge}
         <div className="flex flex-col gap-1">
           <p className="font-bold text-mila-ink">{message}</p>
           {detail && <p className="text-sm text-muted-foreground">{detail}</p>}

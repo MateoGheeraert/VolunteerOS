@@ -10,9 +10,9 @@ import { recordActivity } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database, Transaction } from '../../db/database.js';
-import type { EventRow, TaskAssignmentRequestRow, TaskRow } from '../../db/schema/index.js';
+import type { TaskAssignmentRequestRow, TaskRow } from '../../db/schema/index.js';
 import { rethrowUnique } from '../../db/unique-violation.js';
-import { isReadOnly } from '../events/event-status.js';
+import { assertWritable } from '../events/event-status.js';
 import { BudgetService } from '../budget/budget.service.js';
 import { LabelsService } from '../labels/labels.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -113,7 +113,7 @@ export class TasksService {
     const eventId = access.event.id;
     assertWritable(access.event);
     if (input.assigneeUserId) await this.assertMember(org, input.assigneeUserId);
-    const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? []);
+    const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? [], tx);
 
     const row = await this.tasks.insertTask(tx, eventId, org.userId, {
       title: input.title,
@@ -362,13 +362,6 @@ export class TasksService {
         values: REQUEST_LOGGED_VALUES,
       });
     }
-  }
-}
-
-/** Archived events are read-only, their tasks included. */
-function assertWritable(event: EventRow): void {
-  if (isReadOnly(event.status)) {
-    throw new ConflictException('An archived event cannot be changed');
   }
 }
 

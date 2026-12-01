@@ -126,7 +126,8 @@
     "files": "Bestanden",
     "budget": "Budget",
     "suppliers": "Leveranciers",
-    "settings": "Instellingen"
+    "settings": "Instellingen",
+    "promotion": "Promotie"
   },
   "eventStatusBanner": {
     "publishMessage": "Zullen we dit evenement publiceren?",
@@ -466,7 +467,7 @@
       "profile": "Profiel",
       "account": "Account",
       "organization": "Organisatie",
-      "ai": "Mila"
+      "ai": "{name}"
     },
     "profile": {
       "title": "Je gegevens",
@@ -798,93 +799,6 @@
       "pickShifts": "Duid genoeg shiften aan, of vink aan dat je het hele evenement kan."
     }
   },
-  "ai": {
-    "subtitle": "Ik help je met je taken: ik zoek wat er nog ontbreekt, of maak taken van jouw lijstje.",
-    "disabled": "Mila is nu niet beschikbaar. Alles werkt gewoon zonder haar.",
-    "thinking": "{name} zoekt wat er nog ontbreekt…",
-    "failed": "Mila kon nu geen voorstellen maken. Probeer het later opnieuw.",
-    "empty": "Alles lijkt gedekt. Vraag me gerust opnieuw te zoeken, of geef me je eigen lijstje.",
-    "unavailable": "Mila is nu niet beschikbaar.",
-    "alreadyHandled": "Iemand anders heeft dit voorstel al behandeld.",
-    "taskSuggestionsTitle": "{count, plural, one {# voorgestelde taak} other {# voorgestelde taken}}",
-    "addSelected": "{count, plural, =0 {Aangevinkte toevoegen} one {# taak toevoegen} other {# taken toevoegen}}",
-    "editAndAdd": "Bekijken en toevoegen",
-    "notNeeded": "Niet nodig",
-    "dueBy": "Klaar tegen {date}",
-    "basedOn": "Gebaseerd op:",
-    "citationType": {
-      "event": "evenement",
-      "task": "taak",
-      "memory": "onthouden"
-    },
-    "answerPlaceholder": "Of typ je antwoord",
-    "send": "Versturen",
-    "skip": "Overslaan",
-    "fillIn": "Invullen: {field}",
-    "eventField": {
-      "description": "beschrijving",
-      "location": "locatie",
-      "expectedAttendance": "verwachte bezoekers"
-    },
-    "useValue": "Overnemen",
-    "acceptTitle": "Voorgestelde taak toevoegen",
-    "acceptSubtitle": "Pas aan wat je wil en voeg de taak toe.",
-    "addTask": "Taak toevoegen",
-    "validation": {
-      "answerRequired": "Typ een antwoord.",
-      "answerTooLong": "Dat antwoord is te lang.",
-      "valueRequired": "Vul een waarde in.",
-      "listRequired": "Schrijf eerst wat er moet gebeuren.",
-      "listTooLong": "Dat is te lang voor één keer. Splits je lijstje op."
-    },
-    "memory": {
-      "title": "Wat {name} onthoudt",
-      "intro": "Feiten die Mila bijhoudt om betere voorstellen te doen. Klopt iets niet? Verwijder het, dan gebruikt ze het niet meer.",
-      "empty": "Mila heeft nog niets onthouden.",
-      "organization": "Hele organisatie",
-      "fromLastYear": "van vorige editie",
-      "source": {
-        "organizer_answer": "Jouw antwoord",
-        "inference": "Afgeleid"
-      },
-      "delete": "Verwijderen",
-      "deleted": "Verwijderd."
-    },
-    "usage": {
-      "title": "Wat {name} deze maand kostte",
-      "body": "€{spent} van €{cap} gebruikt."
-    },
-    "suggestedBy": "Voorstel van {name}",
-    "findMissing": "Zoek ontbrekende taken",
-    "helpCreate": "Help me taken maken",
-    "bar": {
-      "idle": "Hoi! Zal ik je helpen met je taken?",
-      "thinking": "{name} zoekt wat er nog ontbreekt…",
-      "suggestions": "{name} vond {count, plural, one {# taak} other {# taken}} die nog ontbreken",
-      "detail": "Ik vergelijk met vorig jaar en met gelijkaardige evenementen, of maak taken van jouw lijstje.",
-      "open": "Bekijk {count, plural, one {voorstel} other {# voorstellen}}"
-    },
-    "sheet": {
-      "title": "Voorstellen van {name}",
-      "subtitle": "Vink aan wat je wil toevoegen, of bekijk een taak eerst. Jij beslist."
-    },
-    "drafts": {
-      "title": "Help me taken maken",
-      "subtitle": "Schrijf of plak wat er moet gebeuren, zoals je het zelf zou noteren. Ik maak er taken van met deadline en wie het doet; jij kijkt ze na.",
-      "placeholder": "Bv.\n- tent huren tegen 1 december\n- glühwein bestellen\n- Jan doet de kassa\n- affiches maken, dringend!",
-      "read": "{name}, maak er taken van",
-      "reading": "{name} leest je lijstje…",
-      "found": "Ik vond {count, plural, one {# taak} other {# taken}} in je lijstje.",
-      "check": "Pas aan wat niet klopt en vink uit wat je niet wil. Er wordt niets aangemaakt tot je bevestigt.",
-      "nothingFound": "Ik vond geen taken in je tekst. Probeer het met een lijstje van wat er moet gebeuren.",
-      "duplicate": "Bestaat al: {title}",
-      "keep": "{title} aanmaken",
-      "nobody": "Niemand",
-      "back": "Terug naar mijn lijstje",
-      "create": "{count, plural, =0 {Maak taken aan} one {Maak # taak aan} other {Maak # taken aan}}",
-      "created": "{count, plural, one {# taak} other {# taken}} aangemaakt."
-    }
-  },
   "files": {
     "title": "Bestanden",
     "empty": "Nog geen bestanden.",
@@ -1165,17 +1079,496 @@
     },
     "mila": {
       "setupTitle": "Zal ik de eerste taken voor je opstellen?",
-      "setupBody": "Ik vergelijk met vorig jaar en met gelijkaardige evenementen, of maak taken van jouw lijstje.",
-      "setupChip": "{name} kan je eerste taken opstellen",
+      "setupChip": "Zal ik je eerste taken opstellen?",
       "reviewTitle": "{count, plural, one {Ik heb # taak voor je klaarstaan} other {Ik heb # taken voor je klaarstaan}}",
       "reviewBody": "Bekijk ze en kies wat je wil overnemen.",
-      "reviewChip": "{count, plural, one {# voorstel van {name}} other {# voorstellen van {name}}}",
+      "reviewChip": "Ik heb {count, plural, one {# voorstel} other {# voorstellen}}",
       "review": "Bekijk voorstellen",
       "findTitle": "Zal ik kijken of er taken ontbreken?",
       "findBody": "Ik vergelijk met vorig jaar en met gelijkaardige evenementen.",
-      "findChip": "{name} kan ontbrekende taken zoeken",
-      "finding": "{name} zoekt ontbrekende taken…",
-      "dismiss": "Niet nu"
+      "findChip": "Zal ik ontbrekende taken zoeken?",
+      "dismiss": "Niet nu",
+      "planningSetupTitle": "Zal ik teams en shiften voorstellen?",
+      "planningSetupBody": "Ik kijk naar vorige edities, of naar wat gebruikelijk is voor dit soort evenement.",
+      "planningReviewTitle": "{count, plural, one {Ik heb # voorstel voor de planning} other {Ik heb # voorstellen voor de planning}}",
+      "planningReviewChip": "Ik heb {count, plural, one {# voorstel} other {# voorstellen}} voor de planning",
+      "planningAllocateTitle": "Zal ik de vrijwilligers verdelen?",
+      "planningAllocateBody": "Ik vul de open plaatsen met wie nog geen shift heeft. Niemand krijgt bericht tot jij publiceert.",
+      "planningAllocateChip": "Zal ik de open plaatsen verdelen?",
+      "budgetSetupBody": "Ik maak een ontwerp met inkomsten en kosten, op basis van vorige editie of kosten die vaak vergeten worden. Jij kijkt alles na.",
+      "budgetSetupChip": "Zal ik je begroting opstellen?",
+      "budgetReviewTitle": "{count, plural, one {# post die misschien ontbreekt} other {# posten die misschien ontbreken}}",
+      "budgetReviewTitlePrevious": "{count, plural, one {# post die vorige editie wel had} other {# posten die vorige editie wel had}}",
+      "budgetReviewBody": "Bekijk ze op het budget en voeg toe wat klopt.",
+      "budgetReviewBodyMixed": "{count, plural, one {# ervan had vorige editie wel.} other {# ervan had vorige editie wel.}} Bekijk ze op het budget en voeg toe wat klopt.",
+      "budgetReviewChip": "Ik heb {count, plural, one {# post} other {# posten}} voor je begroting",
+      "promotionSetupTitle": "Zal ik een promotieplan maken?",
+      "promotionSetupBody": "Ik stel acties voor die passen bij je publiek, je budget en de tijd die rest.",
+      "promotionReviewTitle": "{count, plural, one {Ik heb # promotieactie voor je klaarstaan} other {Ik heb # promotieacties voor je klaarstaan}}",
+      "promotionReviewChip": "Ik heb {count, plural, one {# promotieactie} other {# promotieacties}}"
+    },
+    "promotion": {
+      "title": "Promotie",
+      "view": "Bekijk promotie",
+      "headline": "{open, plural, one {# promotietaak open} other {# promotietaken open}}",
+      "allDone": "Alle promotietaken zijn klaar.",
+      "overdue": "te laat",
+      "done": "klaar",
+      "next": "Volgende",
+      "dueOn": "tegen {date}",
+      "noDate": "geen datum",
+      "emptyTitle": "Nog geen promotieplan",
+      "emptyBody": "Plan hier hoe je het event bekend maakt.",
+      "emptyAction": "Maak promotieplan",
+      "emptyAfter": "Er waren geen promotietaken voor deze editie."
+    }
+  },
+  "promotion": {
+    "title": "Promotie",
+    "audience": {
+      "title": "Publiek",
+      "subtitle": "Voor wie is dit event? Het promotieplan vertrekt hiervan.",
+      "edit": "Publiek bewerken",
+      "fill": "Publiek invullen",
+      "audiences": "Doelgroepen",
+      "description": "Omschrijving publiek",
+      "descriptionPlaceholder": "Bv. ouders van de leden en de buurt",
+      "ages": "Leeftijd",
+      "ageMin": "Van",
+      "ageMax": "Tot",
+      "ageRange": "{min}–{max} jaar",
+      "region": "Regio of gemeente",
+      "regionPlaceholder": "Bv. Gent, Sint-Amandsberg",
+      "entry": "Toegang",
+      "free": "Gratis",
+      "paid": "Betalend",
+      "price": "Prijs",
+      "pitch": "Pitch",
+      "pitchHelp": "Wat maakt het de moeite? Hoogtepunten, artiesten, wat er te beleven valt.",
+      "budget": "Promotiebudget",
+      "budgetHelp": "Wat je aan promotie wil uitgeven. Leeg: het plan blijft gratis of goedkoop.",
+      "reused": "Verwachte bezoekers, type en locatie komen uit de instellingen van het event.",
+      "expected": "Verwachte bezoekers",
+      "notFilled": "niet ingevuld",
+      "save": "Publiek opslaan",
+      "settingsLink": "Publiek en promotie",
+      "settingsLinkBody": "Wie je wil bereiken en hoeveel je aan promotie uitgeeft, vul je in op het tabblad Promotie.",
+      "validation": {
+        "descriptionTooLong": "Maximaal 1000 tekens.",
+        "regionTooLong": "Maximaal 120 tekens.",
+        "pitchTooLong": "Maximaal 2000 tekens.",
+        "ageInvalid": "Een leeftijd tussen 0 en 120.",
+        "ageOrder": "Tot mag niet lager zijn dan van.",
+        "priceRequired": "Vul een prijs in, of kies Gratis."
+      },
+      "visitors": "{count} bezoekers",
+      "budgetShort": "{available} van {budget} over",
+      "noBudgetShort": "Geen promotiebudget",
+      "editShort": "Bewerken",
+      "emptyShort": "Nog niet ingevuld. Kies minstens één doelgroep voor een promotieplan."
+    },
+    "audienceOption": {
+      "children": "Kinderen (<12)",
+      "teens": "Tieners (12–16)",
+      "young_adults": "Jongeren 16–25",
+      "students": "Studenten",
+      "young_families": "Jonge gezinnen",
+      "families": "Gezinnen",
+      "adults": "Volwassenen",
+      "seniors": "Senioren",
+      "neighbours": "Buurtbewoners",
+      "associations": "Verenigingen/jeugdbewegingen",
+      "music_lovers": "Muziekliefhebbers",
+      "culture_lovers": "Cultuurliefhebbers",
+      "sporty": "Sportievelingen"
+    },
+    "timeline": {
+      "title": "Tijdlijn",
+      "subtitle": "Wat gepland en voorgesteld is, per week voor het event.",
+      "week": "{weeks, plural, =0 {Eventweek} one {# week ervoor} other {# weken ervoor}}",
+      "overdue": "Te laat",
+      "noDate": "Zonder datum",
+      "empty": "Nog geen promotietaken of voorstellen.",
+      "fromMila": "van {name}",
+      "legend": {
+        "planned": "Gepland",
+        "done": "Klaar",
+        "overdue": "Te laat"
+      },
+      "eventNode": "Het event"
+    },
+    "metric": "{suggested} voorgesteld · {accepted} aanvaard · {done} klaar",
+    "readOnly": "Dit event is gearchiveerd: de promotie kan niet meer veranderen.",
+    "own": {
+      "add": "Eigen actie",
+      "title": "Eigen promotieactie",
+      "description": "Een taak met het label Promotie. Nieuwe voorstellen houden er rekening mee.",
+      "save": "Actie toevoegen"
+    }
+  },
+  "mila": {
+    "common": {
+      "proposalBy": "Voorstel van {name}",
+      "add": "Toevoegen",
+      "apply": "Overnemen",
+      "editAndAdd": "Bewerken en toevoegen",
+      "notNeeded": "Niet nodig",
+      "addAll": "Alles toevoegen ({count})",
+      "send": "Versturen",
+      "collapse": "Inklappen",
+      "alreadyHandled": "Iemand anders heeft dit voorstel al behandeld.",
+      "replaces": "Een nieuwe ronde vervangt de voorstellen die nog openstaan. Wat je toevoegde of weigerde, blijft.",
+      "basedOn": "Gebaseerd op:",
+      "citationType": {
+        "event": "evenement",
+        "task": "taak",
+        "memory": "onthouden",
+        "catalog": "actie uit de catalogus",
+        "team": "team",
+        "shift": "shift",
+        "catalogue": "vuistregel",
+        "note": "notitie",
+        "request": "jouw vraag",
+        "budget_entry": "budgetpost",
+        "checklist": "vaak vergeten kost"
+      },
+      "dueBy": "Klaar tegen {date}",
+      "askLabel": "Waar moet ik rekening mee houden? (optioneel)",
+      "hiddenByFilters": "{count, plural, one {Ik heb # voorstel dat} other {Ik heb # voorstellen die}} niet in deze gefilterde lijst {count, plural, one {staat} other {staan}}.",
+      "showAll": "Toon alles",
+      "failure": {
+        "cap_reached": "Mijn maandbudget is op. Volgende maand kan ik weer helpen.",
+        "unavailable": "Ik was even niet bereikbaar. Probeer het later opnieuw.",
+        "failed": "Dat lukte me nu niet. Probeer het later opnieuw."
+      },
+      "refused": {
+        "run_busy": "Ik ben nog met een andere vraag bezig. Wacht even tot die klaar is.",
+        "unavailable": "Ik ben nu even niet beschikbaar. Probeer het later opnieuw."
+      },
+      "suggestionsDetail": "Gestippeld is een voorstel. Neem over wat je wil, de rest laat je liggen."
+    },
+    "tasks": {
+      "subtitle": "Ik help je met je taken: ik zoek wat er nog ontbreekt, of maak taken van jouw lijstje.",
+      "empty": "Alles lijkt gedekt. Vraag me gerust opnieuw te zoeken, of geef me je eigen lijstje.",
+      "taskSuggestionsTitle": "{count, plural, one {# voorgestelde taak} other {# voorgestelde taken}}",
+      "answerPlaceholder": "Of typ je antwoord",
+      "skip": "Overslaan",
+      "fillIn": "Invullen: {field}",
+      "eventField": {
+        "description": "beschrijving",
+        "location": "locatie",
+        "expectedAttendance": "verwachte bezoekers"
+      },
+      "acceptTitle": "Voorgestelde taak toevoegen",
+      "acceptSubtitle": "Pas aan wat je wil en voeg de taak toe.",
+      "addTask": "Taak toevoegen",
+      "validation": {
+        "answerRequired": "Typ een antwoord.",
+        "answerTooLong": "Dat antwoord is te lang.",
+        "valueRequired": "Vul een waarde in.",
+        "listRequired": "Schrijf eerst wat er moet gebeuren.",
+        "listTooLong": "Dat is te lang voor één keer. Splits je lijstje op."
+      },
+      "findMissing": "Zoek ontbrekende taken",
+      "helpCreate": "Help me taken maken",
+      "bar": {
+        "idle": "Hoi! Zal ik je helpen met je taken?",
+        "thinking": "Ik zoek wat er nog ontbreekt…",
+        "suggestions": "Ik vond {count, plural, one {# taak} other {# taken}} die nog ontbreken",
+        "detail": "Ik vergelijk met vorig jaar en met gelijkaardige evenementen, of maak taken van jouw lijstje."
+      },
+      "drafts": {
+        "title": "Help me taken maken",
+        "subtitle": "Schrijf of plak wat er moet gebeuren, zoals je het zelf zou noteren. Ik maak er taken van met deadline en wie het doet; jij kijkt ze na.",
+        "placeholder": "Bv.\n- tent huren tegen 1 december\n- glühwein bestellen\n- Jan doet de kassa\n- affiches maken, dringend!",
+        "read": "{name}, maak er taken van",
+        "reading": "Ik lees je lijstje…",
+        "found": "Ik vond {count, plural, one {# taak} other {# taken}} in je lijstje.",
+        "check": "Pas aan wat niet klopt en vink uit wat je niet wil. Er wordt niets aangemaakt tot je bevestigt.",
+        "nothingFound": "Ik vond geen taken in je tekst. Probeer het met een lijstje van wat er moet gebeuren.",
+        "duplicate": "Bestaat al: {title}",
+        "keep": "{title} aanmaken",
+        "nobody": "Niemand",
+        "back": "Terug naar mijn lijstje",
+        "create": "{count, plural, =0 {Maak taken aan} one {Maak # taak aan} other {Maak # taken aan}}"
+      }
+    },
+    "memory": {
+      "title": "Wat {name} onthoudt",
+      "intro": "Feiten die ik bijhoud om betere voorstellen te doen. Klopt iets niet? Verwijder het, dan gebruik ik het niet meer.",
+      "empty": "Ik heb nog niets onthouden.",
+      "organization": "Hele organisatie",
+      "fromLastYear": "van vorige editie",
+      "source": {
+        "organizer_answer": "Jouw antwoord",
+        "inference": "Afgeleid"
+      },
+      "delete": "Verwijderen"
+    },
+    "usage": {
+      "title": "Wat {name} deze maand kostte",
+      "body": "€{spent} van €{cap} gebruikt."
+    },
+    "planning": {
+      "bar": {
+        "idle": "Zal ik je helpen de planning rond te krijgen?",
+        "empty": "Zal ik je eerste teams en shiften voorstellen?",
+        "suggesting": "Ik zoek welke teams en shiften je nodig hebt…",
+        "allocating": "Ik verdeel de vrijwilligers…",
+        "suggestions": "Ik zette {count, plural, one {# voorstel} other {# voorstellen}} in je schema",
+        "detail": "Ik stel enkel voor: jij beslist, en vrijwilligers krijgen niets tot je publiceert.",
+        "suggestShifts": "Stel teams en shiften voor",
+        "allocate": "Laat {name} verdelen",
+        "nothingOpen": "Alle plaatsen zijn ingevuld",
+        "rules": "Regels ({count})",
+        "tellPlaceholder": "Vertel {name} iets over de planning, bv. \"Jan en Piet nooit samen\"",
+        "tellSend": "Stuur naar {name}",
+        "rulesNew": "{count} nieuw",
+        "working": "Ik werk aan de planning…"
+      },
+      "cards": {
+        "newTeam": "{name} + {count, plural, one {# shift} other {# shiften}}",
+        "people": "{count, plural, one {# persoon} other {# personen}}",
+        "peopleShort": "personen",
+        "capacity": "Aantal personen",
+        "fromNote": "Uit de notitie van {name}: \"{quote}\"",
+        "suggestedTeam": "Voorgesteld team: {name}",
+        "noneThisDay": "Geen voorgestelde shiften op deze dag.",
+        "capacityProposal": "Ik stel {to} personen voor (nu {from})",
+        "trimmed": "Gevraagd: {time}. Ingekort tot de uren van het event: verleng het event in de instellingen als je later wil."
+      },
+      "teamDialog": {
+        "title": "Team en shiften aanmaken",
+        "description": "Pas aan wat je wil en vink shiften uit die je niet nodig hebt.",
+        "name": "Naam",
+        "meetingPoint": "Verzamelpunt",
+        "teamDescription": "Omschrijving",
+        "shifts": "Shiften",
+        "date": "Dag",
+        "start": "Van",
+        "end": "Tot",
+        "capacity": "Personen",
+        "keepShift": "Shift {number} aanmaken",
+        "noShifts": "Geen shiften aangevinkt: enkel het team wordt aangemaakt.",
+        "create": "{count, plural, =0 {Maak team aan} one {Maak team aan met # shift} other {Maak team aan met # shiften}}",
+        "shiftField": "Shift {number}: {field}"
+      },
+      "drafts": {
+        "badge": "Gelezen door {name}",
+        "title": "Regels voor de planning",
+        "description": "Controleer wat ik begreep. Niets wordt bewaard tot je op Bewaar klikt.",
+        "reading": "Ik lees je bericht…",
+        "nothing": "Ik vond hier geen regels voor de planning in.",
+        "unknown": "Ik ken niemand die {names} heet op de lijst van dit evenement.",
+        "unknownDetail": "Voeg die persoon eerst toe, of schrijf de naam zoals op de lijst.",
+        "keep": "Bewaren: {rule}",
+        "pickFirst": "Kies eerst wie je bedoelt",
+        "save": "{count, plural, =0 {Bewaar} one {Bewaar # regel} other {Bewaar # regels}}"
+      },
+      "rule": {
+        "not_team": "niet in {team}",
+        "only_team": "enkel in {team}",
+        "prefers_team": "liefst in {team}",
+        "never_together": "nooit samen met {other}",
+        "prefer_together": "liefst samen met {other}",
+        "max_shifts": "hoogstens {count, plural, one {# shift} other {# shiften}}",
+        "not_before": "niet vóór {time}",
+        "not_after": "niet na {time}"
+      },
+      "rules": {
+        "title": "Regels",
+        "description": "Wat ik respecteer als ik verdeel. Een moet breek ik nooit, een wens weegt mee.",
+        "eventRules": "Voor dit evenement",
+        "organizationRules": "Altijd (voor elk evenement)",
+        "empty": "Nog geen regels. Vertel me iets over je vrijwilligers, of voeg zelf een regel toe.",
+        "hard": "moet",
+        "soft": "wens",
+        "fromNote": "uit notitie",
+        "copied": "van vorige editie",
+        "delete": "Verwijderen",
+        "deleteTitle": "Deze regel verwijderen?",
+        "add": "Regel toevoegen",
+        "save": "Bewaar regel",
+        "person": "Wie",
+        "pickPerson": "Kies een vrijwilliger",
+        "whichOne": "Welke {name}?",
+        "kind": "Regel",
+        "kinds": {
+          "not_team": "Niet in een team",
+          "only_team": "Enkel in een team",
+          "prefers_team": "Liefst in een team",
+          "never_together": "Nooit samen met",
+          "prefer_together": "Liefst samen met",
+          "max_shifts": "Hoogstens zoveel shiften",
+          "not_before": "Niet vóór",
+          "not_after": "Niet na"
+        },
+        "team": "Team",
+        "other": "Met wie",
+        "maxShifts": "Aantal shiften",
+        "time": "Uur",
+        "scopeLabel": "Geldt",
+        "scope": {
+          "organization": "altijd",
+          "event": "enkel dit evenement"
+        },
+        "duplicate": "Deze regel bestaat al.",
+        "fromNotesTitle": "{count, plural, one {# regel uit de notities van vrijwilligers} other {# regels uit de notities van vrijwilligers}}",
+        "editRule": "Bewerken: {rule}",
+        "deleteRule": "Verwijderen: {rule}"
+      },
+      "allocation": {
+        "title": "{count, plural, one {Ik stel # plaats voor} other {Ik stel # plaatsen voor}}",
+        "titleNone": "Ik kon geen plaatsen meer invullen",
+        "alreadyTaken": "{count, plural, one {# plaats heb je al toegevoegd.} other {# plaatsen heb je al toegevoegd.}}",
+        "gapsTitle": "Wat open blijft",
+        "gap": "{count, plural, one {# plaats tekort} other {# plaatsen tekort}}",
+        "gapReasons": {
+          "nobody_available": "niemand anders is beschikbaar",
+          "busy": "wie kan, staat dan al op een andere shift",
+          "max_shifts": "wie kan, heeft al genoeg shiften",
+          "rules": "een regel houdt de beschikbare mensen weg"
+        },
+        "unplacedTitle": "Wie nog zonder (genoeg) shiften is",
+        "unplacedReasons": {
+          "no_shifts_marked": "heeft geen shiften aangeduid",
+          "shifts_full": "de aangeduide shiften zitten vol",
+          "busy": "de vrije shiften overlappen met een andere shift",
+          "rules": "een regel houdt deze persoon van de vrije shiften"
+        },
+        "fromNotes": "{count, plural, one {Ik hield rekening met # ding uit de notities: bekijk het bij Regels.} other {Ik hield rekening met # dingen uit de notities: bekijk ze bij Regels.}}",
+        "close": "Sluiten",
+        "nobodyTold": "Toegevoegde plaatsen worden voorstellen op het bord. Niemand krijgt bericht tot je publiceert.",
+        "acceptedSkipped": "{placed} toegevoegd, {skipped} overgeslagen: het bord veranderde intussen.",
+        "reasons": {
+          "preferred_team": "zijn of haar voorkeursteam",
+          "prefers_team": "wil graag in dit team",
+          "together": "samen met wie hij of zij graag staat",
+          "previous_team": "stond vorig jaar ook in dit team"
+        },
+        "acceptOne": "{name} toevoegen",
+        "discardOne": "{name} weglaten",
+        "acceptShift": "{count} toevoegen",
+        "personDrafts": "Ik stel voor: {shifts}",
+        "acceptPerson": "Voorstellen voor {name} toevoegen",
+        "why": "bekijk waarom"
+      },
+      "ask": {
+        "title": "Teams en shiften met {name}",
+        "description": "Zeg wat je nodig hebt, of laat het leeg: dan stel ik zelf voor op basis van vorige editie en vuistregels.",
+        "label": "Wat heb je nodig? (optioneel)",
+        "placeholder": "Bv. twee shiften voor de afwas en twee achter de bar, van 18 tot 23 uur",
+        "help": "Wat je niet zegt (uren, aantal mensen) vul ik zelf in. Je ziet mijn voorstel gestippeld in het schema.",
+        "submitAsked": "Stel voor",
+        "submitFree": "Stel zelf iets voor"
+      }
+    },
+    "budget": {
+      "review": "{name}, bekijk mijn begroting",
+      "bar": {
+        "idle": "Zal ik je begroting nakijken?",
+        "idleEmpty": "Zal ik een eerste begroting opstellen?",
+        "thinking": "Ik bekijk je begroting…",
+        "lines": "Ik zette {count, plural, one {# voorstel} other {# voorstellen}} in je begroting",
+        "detail": "Ik vergelijk met vorige editie en met kosten die vaak vergeten worden. Bedragen zijn altijd ramingen.",
+        "linesDetail": "Gestippeld in de tabel is een voorstel. Neem over wat je wil, de rest laat je liggen. Bedragen zijn ramingen."
+      },
+      "acceptTitle": "Voorgestelde post toevoegen",
+      "acceptSubtitle": "Pas aan wat je wil en voeg de post toe. Het bedrag is een raming.",
+      "add": "Post toevoegen",
+      "income": "Inkomst",
+      "expense": "Kost",
+      "estimate": "raming",
+      "fromPreviousScaled": "{event}: {amount} bij {attendance} bezoekers → ~{estimate} bij {target}",
+      "fromPrevious": "Zelfde bedrag als {event}: {amount}",
+      "richtprijs": "Richtprijs {min}–{max} — vraag een offerte",
+      "noAmount": "Geen bedrag: vul het zelf in",
+      "origin": {
+        "previous_edition": "Vorige editie",
+        "checklist": "Vaak vergeten",
+        "task": "Bij een taak",
+        "typical": "Typisch",
+        "request": "Op jouw vraag"
+      },
+      "forTask": "Taak: {title}",
+      "supplier": "Leverancier: {name}",
+      "insight": {
+        "result": "Verwacht resultaat",
+        "income": "Inkomsten",
+        "expenses": "Kosten",
+        "split": "{fixed} vast · {variable} groeit mee met bezoekers",
+        "basisPrevious": "Je begroting is nog leeg: dit is {event}, omgerekend naar {target} bezoekers.",
+        "perVisitorTitle": "Per bezoeker bij {event}",
+        "perVisitor": "{income} inkomsten · {expenses} kosten",
+        "perVisitorLine": "{title}: {amount}",
+        "scenariosTitle": "Met meer of minder bezoekers",
+        "scenario": "{attendance} bezoekers ({change}%): {result} ({difference})",
+        "hide": "Verbergen"
+      },
+      "ask": {
+        "title": "Begroting met {name}",
+        "description": "Ik vergelijk met vorige editie en met kosten die vaak vergeten worden. Zeg wat ik moet weten, of laat het leeg.",
+        "placeholder": "Bv. de zaal krijgen we gratis, en we verkopen dit jaar ook hotdogs",
+        "help": "Wat je uitsluit, stel ik niet voor; wat je nieuw noemt, zet ik erbij. Je ziet mijn voorstel gestippeld in de tabel.",
+        "submit": "Bekijk mijn begroting"
+      }
+    },
+    "promotion": {
+      "bar": {
+        "idle": "Zal ik je helpen met een promotieplan?",
+        "thinking": "Ik maak je promotieplan…",
+        "suggestions": "Ik stel {count, plural, one {# actie} other {# acties}} voor",
+        "suggestionsDetail": "Gestippeld op de tijdlijn is een voorstel. Toevoegen maakt er een taak van, met een begrotingslijn als het iets kost.",
+        "planned": "Je promotieplan staat op de tijdlijn",
+        "blocked": "Vertel me eerst voor wie dit event is",
+        "blockedDetail": "Kies minstens één doelgroep in het Publiek, dan maak ik een plan.",
+        "disabled": "Het event is begonnen: er komt geen nieuw promotieplan meer",
+        "help": "Help me met een promotieplan",
+        "remake": "Nieuw plan",
+        "detail": "Een promotieplan op maat van je publiek, budget en timing."
+      },
+      "ask": {
+        "title": "Promotieplan met {name}",
+        "description": "Ik stel concrete acties voor op maat van je publiek, budget en timing. Jij kiest wat je doet.",
+        "placeholder": "Bv. meer Instagram, geen drukwerk",
+        "make": "Maak promotieplan",
+        "missing": "Het plan wordt beter met: {fields}.",
+        "missingLink": "Vul het Publiek aan",
+        "missingField": {
+          "pitch": "een pitch",
+          "expectedAttendance": "het verwachte aantal bezoekers"
+        },
+        "lastMinute": "Nog maar {days, plural, one {# dag} other {# dagen}} tot het event: ik stel alleen acties voor die nog op tijd kunnen.",
+        "budgetLine": "{available} van {budget} promotiebudget over",
+        "noBudget": "Geen promotiebudget: ik hou het gratis of goedkoop."
+      },
+      "blockedError": "Vul eerst het Publiek in.",
+      "disabledError": "Voor dit event kan geen promotieplan meer gemaakt worden.",
+      "accept": {
+        "title": "Promotieactie toevoegen",
+        "subtitle": "Pas de taak aan waar nodig. Ze krijgt het label Promotie.",
+        "addTask": "Taak toevoegen",
+        "withBudgetLine": "Ook begrotingslijn toevoegen ({amount}, geraamd)"
+      },
+      "action": {
+        "type": {
+          "offline": "Offline",
+          "social": "Sociale media",
+          "partnership": "Samenwerking",
+          "giveaway": "Wedstrijd",
+          "listing": "Agenda/listing",
+          "press": "Pers",
+          "word_of_mouth": "Mond-tot-mond"
+        },
+        "effort": {
+          "low": "Weinig werk",
+          "medium": "Wat werk",
+          "high": "Veel werk"
+        },
+        "free": "Gratis",
+        "audience": "Voor {audience}",
+        "howTo": "Hoe pak je het aan?"
+      }
     }
   }
 }

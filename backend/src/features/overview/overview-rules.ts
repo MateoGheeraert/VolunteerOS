@@ -1,3 +1,4 @@
+import { daysBetween } from '../../common/brussels-time.js';
 import type {
   EventRow,
   TaskPriority,
@@ -5,6 +6,7 @@ import type {
   BudgetEntryType,
   AssignmentStatus,
 } from '../../db/schema/index.js';
+import type { PromotionGuard } from '../promotion/promotion-rules.js';
 
 /**
  * Pure rules for the event overview (docs/info.md §7.2): which phase the event is in, the status
@@ -41,11 +43,6 @@ export const daysUntil = (at: Date, now: Date) =>
 /** An unfinished task is overdue when its due day (Brussels, "YYYY-MM-DD") is before today. */
 export const isOverdue = (dueDate: string | null, today: string) =>
   dueDate !== null && dueDate < today;
-
-/** Calendar days from `from` to `to`, both "YYYY-MM-DD". */
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-}
 
 // ── Tasks ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -252,10 +249,24 @@ export function statusSuggestion(
 }
 
 /** Every hint Mila can give on the overview; the API schemas use this list too. */
-export const HINT_KEYS = ['tasks.setup', 'tasks.review', 'tasks.find_missing'] as const;
+export const HINT_KEYS = [
+  'tasks.setup',
+  'tasks.review',
+  'tasks.find_missing',
+  // docs/info.md §7.7.1 D.
+  'planning.setup',
+  'planning.review',
+  'planning.allocate',
+  'budget.setup',
+  'budget.review',
+  // docs/info.md §7.11.
+  'promotion.setup',
+  'promotion.audience',
+  'promotion.review',
+] as const;
 export type HintKey = (typeof HINT_KEYS)[number];
-/** The cards Mila can speak in. Planning and budget join once she can help there. */
-export const HINT_CARDS = ['tasks'] as const;
+/** The cards Mila can speak in. */
+export const HINT_CARDS = ['tasks', 'planning', 'budget', 'promotion'] as const;
 export type HintCard = (typeof HINT_CARDS)[number];
 
 export interface Hint {
@@ -264,8 +275,8 @@ export interface Hint {
   /** The situation it was made in: dismissing stores it, and a new one brings the hint back. */
   fingerprint: string;
   /**
-   * Shown in full; otherwise a small chip. A setup hint is always in full: in an empty card she
-   * is the empty state. Of the other hints at most one is, and none while the status banner shows.
+   * Shown in full; otherwise a small chip. A setup offer in an empty card is always in full: there
+   * she is the empty state. Of the other hints at most one is, and none while the status banner shows.
    */
   highlighted: boolean;
 }
@@ -285,15 +296,39 @@ export interface HintInput {
   findMissingRunning: boolean;
   /** The last finished task-suggestion run. */
   lastFindMissing: { id: string; finishedAt: Date } | null;
+  budgetEntryCount: number;
+  /** Mila's budget lines waiting for a decision, and when the newest was made. */
+  pendingBudgetLines: { count: number; newestAt: Date | null };
+  /** Whether a budget review is queued or running right now. */
+  budgetReviewRunning: boolean;
   /** Whether the status banner (also Mila) is on the page: then no card hint is highlighted. */
   statusSuggestionShown: boolean;
+  /** The planning card: teams, Mila's waiting planning cards, and whether she works on it. */
+  planning: {
+    teamCount: number;
+    pendingSuggestions: { count: number; newestAt: Date | null };
+    running: boolean;
+    /** Places not taken yet, and volunteers on no shift. */
+    openPlaces: number;
+    unassignedVolunteers: number;
+  };
+  /** The promotion card: what the guards say, Mila's waiting actions, and whether she works on it. */
+  promotion: {
+    guard: PromotionGuard['state'];
+    /** Promotie tasks, hers or the organizer's own. */
+    taskCount: number;
+    /** She ever proposed a plan. */
+    hasPlan: boolean;
+    pendingActions: { count: number; newestAt: Date | null };
+    running: boolean;
+  };
   /** The caller's dismissed hints: key → fingerprint. */
   dismissed: ReadonlyMap<string, string>;
 }
 
 /**
  * Mila's hints on the overview, balanced so she doesn't bombard the organizer:
- * - Only where she can act (today: tasks), only for managers, only before the event.
+ * - Only where she can act, only for managers, only before the event.
  * - In an empty card she is the empty state; with data she only speaks when she has something
  *   concrete. At most one hint per card.
  * - In an empty card her setup offer is shown in full. Of her other hints one on the page is,
@@ -305,7 +340,7 @@ export function selectHints(input: HintInput): Hint[] {
     return [];
   }
 
-  const candidates: Omit<Hint, 'highlighted'>[] = [];
+  const candidates: (Omit<Hint, 'highlighted'> & { emptyCard?: boolean })[] = [];
   const review = input.pendingTaskSuggestions;
   if (review.count > 0) {
     candidates.push({
@@ -315,7 +350,7 @@ export function selectHints(input: HintInput): Hint[] {
     });
   }
   if (input.taskCount === 0) {
-    candidates.push({ key: 'tasks.setup', card: 'tasks', fingerprint: 'empty' });
+    candidates.push({ key: 'tasks.setup', card: 'tasks', fingerprint: 'empty', emptyCard: true });
   } else if (findMissingIsStale(input)) {
     candidates.push({
       key: 'tasks.find_missing',
@@ -323,17 +358,73 @@ export function selectHints(input: HintInput): Hint[] {
       fingerprint: input.lastFindMissing?.id ?? 'never',
     });
   }
+  const budgetLines = input.pendingBudgetLines;
+  if (budgetLines.count > 0) {
+    candidates.push({
+      key: 'budget.review',
+      card: 'budget',
+      fingerprint: budgetLines.newestAt?.toISOString() ?? 'pending',
+    });
+  } else if (input.budgetEntryCount === 0 && !input.budgetReviewRunning) {
+    candidates.push({ key: 'budget.setup', card: 'budget', fingerprint: 'empty', emptyCard: true });
+  }
+
+  // Planning: her waiting cards first, then teams for an empty board, then dividing the open
+  // places over volunteers who have none. Nothing while she is working on it.
+  const planning = input.planning;
+  if (!planning.running) {
+    if (planning.pendingSuggestions.count > 0) {
+      candidates.push({
+        key: 'planning.review',
+        card: 'planning',
+        fingerprint: planning.pendingSuggestions.newestAt?.toISOString() ?? 'pending',
+      });
+    }
+    if (planning.teamCount === 0) {
+      candidates.push({
+        key: 'planning.setup',
+        card: 'planning',
+        fingerprint: 'empty',
+        emptyCard: true,
+      });
+    } else if (planning.openPlaces > 0 && planning.unassignedVolunteers > 0) {
+      candidates.push({
+        key: 'planning.allocate',
+        card: 'planning',
+        fingerprint: `${planning.openPlaces}:${planning.unassignedVolunteers}`,
+      });
+    }
+  }
+
+  // Promotion: her waiting actions first, then a plan when there is none yet (for which she needs
+  // the Publiek). Nothing while she is working on one, nor when it is too late for it.
+  const { promotion } = input;
+  if (!promotion.running) {
+    if (promotion.pendingActions.count > 0) {
+      candidates.push({
+        key: 'promotion.review',
+        card: 'promotion',
+        fingerprint: promotion.pendingActions.newestAt?.toISOString() ?? 'pending',
+      });
+    } else if (!promotion.hasPlan && promotion.guard !== 'disabled') {
+      candidates.push({
+        key: promotion.guard === 'blocked' ? 'promotion.audience' : 'promotion.setup',
+        card: 'promotion',
+        fingerprint: promotion.guard === 'blocked' ? 'no_audience' : 'no_plan',
+        emptyCard: promotion.taskCount === 0,
+      });
+    }
+  }
 
   const shown: Hint[] = [];
   const cardsWithHint = new Set<HintCard>();
   let highlightTaken = input.statusSuggestionShown;
-  for (const candidate of candidates) {
+  for (const { emptyCard = false, ...candidate } of candidates) {
     if (cardsWithHint.has(candidate.card)) continue;
     if (input.dismissed.get(candidate.key) === candidate.fingerprint) continue;
     cardsWithHint.add(candidate.card);
-    const isSetup = candidate.key.endsWith('.setup');
-    const highlighted = isSetup || !highlightTaken;
-    if (highlighted && !isSetup) highlightTaken = true;
+    const highlighted = emptyCard || !highlightTaken;
+    if (highlighted && !emptyCard) highlightTaken = true;
     shown.push({ ...candidate, highlighted });
   }
   return shown;
@@ -345,4 +436,23 @@ function findMissingIsStale(input: HintInput): boolean {
   if (!input.lastFindMissing) return true;
   const age = input.now.getTime() - input.lastFindMissing.finishedAt.getTime();
   return age > FIND_MISSING_STALE_DAYS * DAY_MS;
+}
+
+// ── Promotion ──────────────────────────────────────────────────────────────────────────────────
+
+export interface OverviewPromoTask {
+  status: TaskStatus;
+  /** "YYYY-MM-DD" or null. */
+  dueDate: string | null;
+}
+
+/** The unfinished Promotie tasks whose due day is before today (Brussels, "YYYY-MM-DD"). */
+export function overduePromoTasks<T extends OverviewPromoTask>(tasks: T[], today: string): T[] {
+  return tasks.filter((task) => task.status !== 'done' && isOverdue(task.dueDate, today));
+}
+
+/** Red when a Promotie task is overdue; neutral without Promotie tasks; green otherwise. */
+export function promotionStatus(tasks: OverviewPromoTask[], today: string): CardStatus {
+  if (tasks.length === 0) return 'neutral';
+  return overduePromoTasks(tasks, today).length > 0 ? 'bad' : 'ok';
 }

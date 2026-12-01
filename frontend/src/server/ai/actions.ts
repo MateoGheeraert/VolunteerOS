@@ -3,44 +3,94 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
+  budgetReviewControllerAccept,
   aiEventControllerAcceptEventUpdate,
-  aiEventControllerAcceptTasks,
+  taskSuggestionsControllerAccept,
   aiEventControllerAnswer,
-  aiEventControllerCreateDraftTasks,
-  aiEventControllerDraftTasks,
+  taskDraftsControllerCreate,
+  taskDraftsControllerDraft,
   aiEventControllerMarkSeen,
   aiEventControllerReject,
-  aiEventControllerRequestTaskSuggestions,
+  budgetReviewControllerRequest,
+  taskSuggestionsControllerRequest,
   aiOrganizationControllerRemoveMemory,
 } from '@/api/generated';
 import {
-  acceptAsIsSchema,
-  answerSchema,
-  createDraftTasksSchema,
-  draftTextSchema,
-  eventUpdateSchema,
-} from '@/features/ai/schemas';
+  zAcceptBudgetLines,
+  zAcceptTaskSuggestions,
+  zCreateDraftTasks,
+  zMarkAiSuggestionsSeen,
+} from '@/api/generated/zod.gen';
+import { askMilaSchema, instructionBody } from '@/features/ai/schemas';
+import {
+  budgetApiFields,
+  budgetEntryFormSchema,
+  toBudgetEntryBody,
+} from '@/features/budget/schemas';
+import { answerSchema, draftTextSchema, eventUpdateSchema } from '@/features/tasks/mila/schemas';
 import { taskApiFields, taskFormSchema, toTaskBody } from '@/features/tasks/schemas';
 import { msg } from '@/i18n/keys';
 import { actionClient } from '../action-client';
+import { asksMila } from './ask-mila';
+import { revalidateEvent } from './revalidate';
 
 const id = z.uuid();
 
-/** Suggestions change tasks and event fields: refresh every page that shows them. */
-function revalidateEvent(eventId: string) {
+/** Accepted budget lines also show on their supplier's pages. */
+function revalidateBudget(eventId: string) {
   revalidatePath(`/events/${eventId}`, 'layout');
-  revalidatePath('/tasks');
+  revalidatePath('/suppliers', 'layout');
 }
 
-const handled = msg('ai.alreadyHandled');
+const handled = msg('mila.common.alreadyHandled');
 
 /** Bind the event. */
 export const requestTaskSuggestions = actionClient
-  .metadata({ name: 'requestTaskSuggestions', conflictMessage: msg('ai.unavailable') })
+  .metadata({ name: 'requestTaskSuggestions', ...asksMila })
   .bindArgsSchemas([id])
   .action(async ({ bindArgsParsedInputs: [eventId] }) => {
-    await aiEventControllerRequestTaskSuggestions({ path: { eventId } });
+    await taskSuggestionsControllerRequest({ path: { eventId } });
     revalidateEvent(eventId);
+  });
+
+/** "Mila, bekijk mijn begroting". Bind the event. */
+export const requestBudgetReview = actionClient
+  .metadata({ name: 'requestBudgetReview', ...asksMila })
+  .bindArgsSchemas([id])
+  .inputSchema(askMilaSchema)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
+    await budgetReviewControllerRequest({
+      path: { eventId },
+      body: instructionBody(parsedInput),
+    });
+    revalidateEvent(eventId);
+  });
+
+/** One budget line, as edited in the budget line form. Bind the event and the suggestion. */
+export const acceptBudgetLine = actionClient
+  .metadata({ name: 'acceptBudgetLine', apiFields: budgetApiFields, conflictMessage: handled })
+  .bindArgsSchemas([id, id])
+  .inputSchema(budgetEntryFormSchema)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
+    await budgetReviewControllerAccept({
+      path: { eventId },
+      body: { items: [{ suggestionId, entry: toBudgetEntryBody(parsedInput) }] },
+    });
+    revalidateBudget(eventId);
+    return { id: suggestionId };
+  });
+
+/** Several budget lines at once, as proposed. Bind the event. */
+export const acceptBudgetLinesAsIs = actionClient
+  .metadata({ name: 'acceptBudgetLinesAsIs', conflictMessage: handled })
+  .bindArgsSchemas([id])
+  .inputSchema(zAcceptBudgetLines)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
+    await budgetReviewControllerAccept({
+      path: { eventId },
+      body: parsedInput,
+    });
+    revalidateBudget(eventId);
   });
 
 /** One task suggestion, as edited in the task dialog. Bind the event and the suggestion. */
@@ -49,7 +99,7 @@ export const acceptTaskSuggestion = actionClient
   .bindArgsSchemas([id, id])
   .inputSchema(taskFormSchema)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
-    await aiEventControllerAcceptTasks({
+    await taskSuggestionsControllerAccept({
       path: { eventId },
       body: { items: [{ suggestionId, task: toTaskBody(parsedInput) }] },
     });
@@ -60,16 +110,11 @@ export const acceptTaskSuggestion = actionClient
 export const acceptTaskSuggestionsAsIs = actionClient
   .metadata({ name: 'acceptTaskSuggestionsAsIs', conflictMessage: handled })
   .bindArgsSchemas([id])
-  .inputSchema(acceptAsIsSchema)
+  .inputSchema(zAcceptTaskSuggestions)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
-    await aiEventControllerAcceptTasks({
+    await taskSuggestionsControllerAccept({
       path: { eventId },
-      body: {
-        items: parsedInput.items.map(({ suggestionId, title, description, priority, dueDate }) => ({
-          suggestionId,
-          task: { title, description, priority, dueDate },
-        })),
-      },
+      body: parsedInput,
     });
     revalidateEvent(eventId);
   });
@@ -89,7 +134,7 @@ export const acceptEventUpdate = actionClient
 
 /** Bind the event and the question. */
 export const answerQuestion = actionClient
-  .metadata({ name: 'answerQuestion', conflictMessage: handled })
+  .metadata({ name: 'answerQuestion', ...asksMila, conflictMessage: handled })
   .bindArgsSchemas([id, id])
   .inputSchema(answerSchema)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
@@ -110,7 +155,7 @@ export const rejectSuggestion = actionClient
 export const markSuggestionsSeen = actionClient
   .metadata({ name: 'markSuggestionsSeen' })
   .bindArgsSchemas([id])
-  .inputSchema(z.object({ suggestionIds: z.array(id).min(1).max(100) }))
+  .inputSchema(zMarkAiSuggestionsSeen)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
     await aiEventControllerMarkSeen({ path: { eventId }, body: parsedInput });
   });
@@ -126,11 +171,11 @@ export const deleteAiMemory = actionClient
 
 /** Mila turns the organizer's list into tasks to check. Bind the event. */
 export const draftTasks = actionClient
-  .metadata({ name: 'draftTasks', conflictMessage: msg('ai.unavailable') })
+  .metadata({ name: 'draftTasks', ...asksMila })
   .bindArgsSchemas([id])
   .inputSchema(draftTextSchema)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
-    const { data } = await aiEventControllerDraftTasks({ path: { eventId }, body: parsedInput });
+    const { data } = await taskDraftsControllerDraft({ path: { eventId }, body: parsedInput });
     return data;
   });
 
@@ -138,8 +183,8 @@ export const draftTasks = actionClient
 export const createDraftTasks = actionClient
   .metadata({ name: 'createDraftTasks' })
   .bindArgsSchemas([id, id])
-  .inputSchema(createDraftTasksSchema)
+  .inputSchema(zCreateDraftTasks)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, runId] }) => {
-    await aiEventControllerCreateDraftTasks({ path: { eventId, runId }, body: parsedInput });
+    await taskDraftsControllerCreate({ path: { eventId, runId }, body: parsedInput });
     revalidateEvent(eventId);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOn, birthDateError, normalizePhone, todayInBrussels } from './profile-rules.js';
+import { ageOn, birthDateError, normalizePhone } from './profile-rules.js';
 
 describe('ageOn', () => {
   it('counts completed years, turning older on the birthday itself', () => {
@@ -41,12 +41,5 @@ describe('normalizePhone', () => {
     expect(normalizePhone('12')).toBeNull();
     expect(normalizePhone('bel me')).toBeNull();
     expect(normalizePhone('0470 12 34')).toBeNull();
-  });
-});
-
-describe('todayInBrussels', () => {
-  it('uses the Brussels calendar day', () => {
-    // 23:30 UTC is already the next day in Brussels.
-    expect(todayInBrussels(new Date('2026-11-18T23:30:00Z'))).toBe('2026-11-19');
   });
 });

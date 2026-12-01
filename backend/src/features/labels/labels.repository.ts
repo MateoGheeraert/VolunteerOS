@@ -41,9 +41,9 @@ export class LabelsRepository {
   }
 
   /** How many of `labelIds` are live labels of the event. */
-  async count(eventId: string, labelIds: string[]): Promise<number> {
+  async count(eventId: string, labelIds: string[], db: DbExecutor = this.db): Promise<number> {
     if (labelIds.length === 0) return 0;
-    const [row] = await this.db
+    const [row] = await db
       .select({ n: count() })
       .from(label)
       .where(and(eq(label.eventId, eventId), inArray(label.id, labelIds), notDeleted(label)));

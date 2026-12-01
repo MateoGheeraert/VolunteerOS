@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { costMillicents, FEATURE_MODELS, featureModels } from './model-catalog.js';
+import {
+  costMillicents,
+  FEATURE_MODELS,
+  featureModels,
+  MODEL_PRICES,
+  type ModelId,
+} from './model-catalog.js';
 
 describe('costMillicents', () => {
   it('prices input and output tokens per million, in thousandths of a cent', () => {
@@ -37,5 +43,16 @@ describe('featureModels', () => {
         task_suggestions: { primary: 'openai:a', fallback: 'openai:a' },
       }),
     ).toEqual(['openai:a']);
+  });
+});
+
+describe('MODEL_PRICES', () => {
+  it('has a price for every model a feature uses, so no call is booked at the unknown price', () => {
+    const used = new Set<ModelId>(
+      Object.keys(FEATURE_MODELS).flatMap((feature) =>
+        featureModels(feature as keyof typeof FEATURE_MODELS),
+      ),
+    );
+    expect([...used].filter((model) => !MODEL_PRICES[model])).toEqual([]);
   });
 });

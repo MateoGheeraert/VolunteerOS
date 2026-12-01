@@ -1,10 +1,6 @@
 import { z } from 'zod';
-import {
-  birthDateError,
-  DEFAULT_ADDRESS_COUNTRY,
-  normalizePhone,
-  todayInBrussels,
-} from './profile-rules.js';
+import { todayInBrussels } from '../../common/brussels-time.js';
+import { birthDateError, DEFAULT_ADDRESS_COUNTRY, normalizePhone } from './profile-rules.js';
 
 /**
  * API contracts for a user's personal profile. The table stores the address as flat columns

@@ -13,9 +13,9 @@ import { recordActivity, type ActivityScope } from '../../activity/activity-log.
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database, Transaction } from '../../db/database.js';
-import type { EventRow, UploadRow } from '../../db/schema/index.js';
+import type { UploadRow } from '../../db/schema/index.js';
 import { FileStorage } from '../../storage/file-storage.js';
-import { isReadOnly } from '../events/event-status.js';
+import { assertWritable } from '../events/event-status.js';
 import type { TaskViewer } from '../tasks/task-rules.js';
 import {
   canAddUpload,
@@ -368,13 +368,6 @@ function ownerOf(view: UploadView): UploadOwner {
 }
 
 const expiresAt = () => new Date(Date.now() + SIGNED_URL_SECONDS * 1000);
-
-/** Archived events are read-only, their files included. */
-function assertWritable(event: EventRow): void {
-  if (isReadOnly(event.status)) {
-    throw new ConflictException('An archived event cannot be changed');
-  }
-}
 
 function toUploadDto(viewer: TaskViewer, view: UploadView): UploadDto {
   const { upload } = view;

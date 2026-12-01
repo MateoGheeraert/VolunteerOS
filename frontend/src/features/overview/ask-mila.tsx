@@ -6,9 +6,9 @@ import type { AiEventState } from '@/api/generated/types.gen';
 import { MILA_NAME, MilaAvatar } from '@/components/mila';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { AiPanel } from '@/features/ai/ai-panel';
 import { useAiLive } from '@/features/ai/use-ai-live';
-import type { MilaTasksContext } from '@/features/ai/mila-context';
+import type { ManagerTasksContext } from '@/features/tasks/manager-tasks-context';
+import { AskMilaPanel } from '@/features/tasks/mila/ask-mila-panel';
 
 /**
  * "Vraag Mila" in the overview's header: Mila in full (her helpers, questions and suggestions) in
@@ -21,12 +21,12 @@ export function AskMila({
   openQuestions,
 }: {
   state: AiEventState;
-  tasks: MilaTasksContext;
+  tasks: ManagerTasksContext;
   openQuestions: number;
 }) {
   const t = useTranslations('overview');
   const [open, setOpen] = useState(false);
-  useAiLive(tasks.event.id, state.enabled);
+  useAiLive(tasks.event.id);
 
   return (
     <>
@@ -48,7 +48,7 @@ export function AskMila({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="lg" className="border-0 bg-mila-tint p-0">
           <DialogTitle className="sr-only">{t('askMilaTitle', { name: MILA_NAME })}</DialogTitle>
-          <AiPanel state={state} tasks={tasks} live={false} className="border-0 pr-14" />
+          <AskMilaPanel state={state} tasks={tasks} className="border-0 pr-14" />
         </DialogContent>
       </Dialog>
     </>

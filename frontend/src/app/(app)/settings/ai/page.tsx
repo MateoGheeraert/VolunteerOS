@@ -9,7 +9,7 @@ import { isOrgAdmin } from '@/features/members/permissions';
 import { getActiveMember } from '@/server/auth';
 import { getAiUsage, listAiMemory } from '@/server/ai/queries';
 
-export const metadata: Metadata = { title: 'Mila' };
+export const metadata: Metadata = { title: MILA_NAME };
 
 export default function AiSettingsPage() {
   return (
@@ -34,16 +34,19 @@ async function AiSettings() {
     <div className="flex flex-col gap-5">
       {usage && (
         <section className="flex flex-col gap-1 rounded-card bg-card p-5 shadow-soft sm:p-6">
-          <h2 className="text-lg">{t('ai.usage.title', { name: MILA_NAME })}</h2>
+          <h2 className="text-lg">{t('mila.usage.title', { name: MILA_NAME })}</h2>
           <p className="text-muted-foreground">
-            {t('ai.usage.body', {
+            {t('mila.usage.body', {
               spent: euros(usage.monthToDateCents),
               cap: euros(usage.capCents),
             })}
           </p>
         </section>
       )}
-      <MilaPanel title={t('ai.memory.title', { name: MILA_NAME })} subtitle={t('ai.memory.intro')}>
+      <MilaPanel
+        title={t('mila.memory.title', { name: MILA_NAME })}
+        subtitle={t('mila.memory.intro')}
+      >
         <AiMemoryList memories={memories} />
       </MilaPanel>
     </div>

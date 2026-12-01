@@ -28,6 +28,8 @@ beforeEach(async () => {
   adminId = (await admin.signUp('Ada Admin', 'ada@example.com')).id;
   orgId = (await admin.createOrganization('KLJ Merkem')).id;
   eventId = (await admin.createEvent({ startsAt: at(0), endsAt: at(9) })).id;
+  // As if the event was made before Mila was there: she isn't looking for tasks right now.
+  await t.clearRuns();
 });
 
 const url = (path: string) => `/api/events/${eventId}/${path}`;
@@ -57,8 +59,18 @@ describe('event overview', () => {
       mila: {
         enabled: true,
         statusSuggestion: 'publish',
-        // In the empty card she is the empty state, also next to the status banner.
-        hints: [{ key: 'tasks.setup', card: 'tasks', fingerprint: 'empty', highlighted: true }],
+        // In the empty cards she is the empty state, also next to the status banner.
+        hints: [
+          { key: 'tasks.setup', card: 'tasks', fingerprint: 'empty', highlighted: true },
+          { key: 'budget.setup', card: 'budget', fingerprint: 'empty', highlighted: true },
+          { key: 'planning.setup', card: 'planning', fingerprint: 'empty', highlighted: true },
+          {
+            key: 'promotion.audience',
+            card: 'promotion',
+            fingerprint: 'no_audience',
+            highlighted: true,
+          },
+        ],
       },
     });
   });
@@ -124,9 +136,12 @@ describe('event overview', () => {
       income: { estimated: 80000, actual: 0 },
       result: { estimated: 20000, actual: -42000 },
     });
-    // Tasks exist and Mila never looked for missing ones.
+    // Tasks exist and Mila never looked for missing ones; places are open and people wait; there
+    // is no Publiek yet.
     expect(body.mila.hints.map((hint: { key: string }) => hint.key)).toEqual([
       'tasks.find_missing',
+      'planning.allocate',
+      'promotion.audience',
     ]);
   });
 
@@ -161,11 +176,13 @@ describe('event overview', () => {
       fingerprint: 'empty',
     });
     expect(dismiss.status).toBe(204);
-    expect((await overview()).mila.hints).toEqual([]);
+    const taskHints = async () =>
+      (await overview()).mila.hints.filter((hint: { card: string }) => hint.card === 'tasks');
+    expect(await taskHints()).toEqual([]);
 
     // A new situation (tasks now exist) brings Mila back with another hint.
     await post('tasks', { title: 'Tent huren' });
-    expect((await overview()).mila.hints.map((hint: { key: string }) => hint.key)).toEqual([
+    expect((await taskHints()).map((hint: { key: string }) => hint.key)).toEqual([
       'tasks.find_missing',
     ]);
   });

@@ -1,5 +1,5 @@
 import type { Application, Planning, Shift } from '@/api/generated/types.gen';
-import { utcIsoToBrussels } from '@/lib/format';
+import { formatShiftTime, formatShortDay, utcIsoToBrussels } from '@/lib/format';
 
 /**
  * Board rules, mirroring backend/src/features/planning/planning-rules.ts so the board can warn
@@ -69,6 +69,10 @@ export function teamCoverage(shifts: Pick<Shift, 'assignedCount' | 'capacity'>[]
 
 /** The Brussels day a shift belongs to: the day it starts. */
 export const shiftDay = (shift: Pick<Shift, 'startsAt'>) => utcIsoToBrussels(shift.startsAt).date;
+
+/** "za 19 dec · 17:00–22:00": a shift's day and hours, in Brussels. */
+export const shiftSlot = (startsAt: string, endsAt: string) =>
+  `${formatShortDay(shiftDay({ startsAt }))} · ${formatShiftTime(startsAt, endsAt)}`;
 
 /** Every day with at least one shift, in order. */
 export const shiftDays = (shifts: Pick<Shift, 'startsAt'>[]) =>

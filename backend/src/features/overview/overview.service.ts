@@ -1,10 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { AI_MODEL_RESOLVER, type AiModelResolver } from '../../ai/ai-models.js';
+import { Injectable } from '@nestjs/common';
+import { AiAvailability } from '../../ai/availability/ai-availability.js';
+import { AiSuggestionsRepository } from '../../ai/suggestions/ai-suggestions.repository.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { AiSuggestionKind } from '../../db/schema/index.js';
+import { todayInBrussels } from '../../common/brussels-time.js';
+import type { AiFeature, AiSuggestionKind } from '../../db/schema/index.js';
 import { isReadOnly } from '../events/event-status.js';
-import { todayInBrussels } from '../profile/profile-rules.js';
+import { promotionBudget, promotionGuardFor } from '../promotion/promotion-rules.js';
+import { PromotionRepository } from '../promotion/promotion.repository.js';
 import { canSeeTask, isUnassigned } from '../tasks/task-rules.js';
 import {
   budgetStatus,
@@ -13,8 +16,10 @@ import {
   daysUntil,
   isOverdue,
   nextTasks,
+  overduePromoTasks,
   phaseOf,
   planningStatus,
+  promotionStatus,
   selectHints,
   statusSuggestion,
   taskStats,
@@ -32,7 +37,9 @@ const NEXT_TASKS = 3;
 export class OverviewService {
   constructor(
     private readonly overview: OverviewRepository,
-    @Inject(AI_MODEL_RESOLVER) private readonly ai: AiModelResolver,
+    private readonly promotion: PromotionRepository,
+    private readonly suggestions: AiSuggestionsRepository,
+    private readonly ai: AiAvailability,
   ) {}
 
   async get(org: OrgContext, access: EventAccess, now = new Date()): Promise<OverviewDto> {
@@ -88,19 +95,63 @@ export class OverviewService {
     // Budget.
     const totals = budgetTotals(entries);
 
+    // Promotion: the Promotie tasks the caller may see, and whether Mila made a plan.
+    const [promoRows, promoSuggestions, audience] = await Promise.all([
+      this.promotion.listPromotionTasks(event.id),
+      this.suggestions.listOfKind(event.id, 'promo_action'),
+      this.promotion.findAudience(event.id),
+    ]);
+    const promoLines = await this.promotion.listPromotionBudgetLines(
+      event.id,
+      promoRows.map((row) => row.id),
+    );
+    const guard = promotionGuardFor(event, audience, now);
+    const promoTasks = promoRows.filter((row) => canSeeTask(viewer, row));
+    const [nextPromo] = nextTasks(
+      promoTasks.map((row) => ({ ...row, assigned: !isUnassigned(row) })),
+      1,
+    );
+
     // Mila: only for those who may act on what she proposes.
-    const milaEnabled = canManage && this.ai.enabled;
+    const readOnly = isReadOnly(event.status);
+    const milaEnabled = canManage && this.ai.enabled && !readOnly;
     const suggestion = canManage ? statusSuggestion(event, now) : null;
-    const [runs, pending, dismissed] = milaEnabled
+    const [running, lastFindMissing, pending, dismissed, budgetLines] = milaEnabled
       ? await Promise.all([
-          this.overview.findMissingRuns(event.id),
+          this.overview.runningFeatures(event.id),
+          this.overview.lastFindMissing(event.id),
           this.overview.pendingSuggestions(event.id),
           this.overview.dismissedHints(org.userId, event.id),
+          this.overview.pendingBudgetLines(event.id),
         ])
-      : [{ running: false, lastFinished: null }, [], new Map<string, string>()];
+      : [
+          new Set<AiFeature>(),
+          null,
+          [],
+          new Map<string, string>(),
+          { count: 0, fromPreviousEdition: 0, newestAt: null },
+        ];
+    const findingTasks = running.has('task_suggestions');
+    const planningBusy = running.has('shift_suggestions') || running.has('allocation');
+    const reviewingBudget = running.has('budget_review');
+    const makingPromotionPlan = running.has('promotion_plan');
+    // Waiting for whoever may decide on them, while the event can still change.
+    const promoPending =
+      canManage && !readOnly ? promoSuggestions.filter((row) => row.status === 'pending') : [];
     const pendingOf = (kinds: AiSuggestionKind[]) =>
       pending.filter((row) => kinds.includes(row.kind)).reduce((sum, row) => sum + row.count, 0);
     const taskSuggestions = pending.find((row) => row.kind === 'task_suggestion');
+    const planningKinds: AiSuggestionKind[] = [
+      'team_suggestion',
+      'shift_change',
+      'planning_rule',
+      'allocation',
+    ];
+    const planningPending = pending.filter((row) => planningKinds.includes(row.kind));
+    const planningNewest = planningPending
+      .map((row) => row.newestAt)
+      .filter((at) => at !== null)
+      .toSorted((a, b) => b.getTime() - a.getTime())[0];
 
     return {
       phase,
@@ -137,6 +188,24 @@ export class OverviewService {
         })),
       },
       planning,
+      promotion: {
+        status: promotionStatus(promoTasks, today),
+        open: promoTasks.filter((row) => row.status !== 'done').length,
+        overdue: overduePromoTasks(promoTasks, today).length,
+        done: promoTasks.filter((row) => row.status === 'done').length,
+        next: nextPromo
+          ? {
+              id: nextPromo.id,
+              title: nextPromo.title,
+              dueDate: nextPromo.dueDate,
+              overdue: isOverdue(nextPromo.dueDate, today),
+            }
+          : null,
+        hasPlan: promoSuggestions.length > 0,
+        pendingActions: promoPending.length,
+        guard,
+        budget: promotionBudget(audience?.promotionBudgetCents ?? null, promoLines),
+      },
       budget: {
         status: budgetStatus({ entryCount: entries.length, totals, phase }),
         entryCount: entries.length,
@@ -145,14 +214,20 @@ export class OverviewService {
       },
       mila: {
         enabled: milaEnabled,
-        findingTasks: runs.running,
+        findingTasks,
         openQuestions: pendingOf(['question', 'update_event']),
         pendingTaskSuggestions: taskSuggestions?.count ?? 0,
+        planningBusy,
+        pendingPlanningSuggestions: pendingOf(planningKinds),
+        reviewingBudget,
+        makingPromotionPlan,
+        pendingBudgetLines: budgetLines.count,
+        pendingBudgetLinesFromPreviousEdition: budgetLines.fromPreviousEdition,
         statusSuggestion: suggestion,
         hints: selectHints({
           canManage,
           aiEnabled: this.ai.enabled,
-          readOnly: isReadOnly(event.status),
+          readOnly,
           phase,
           daysToStart,
           now,
@@ -161,9 +236,33 @@ export class OverviewService {
             count: taskSuggestions?.count ?? 0,
             newestAt: taskSuggestions?.newestAt ?? null,
           },
-          findMissingRunning: runs.running,
-          lastFindMissing: runs.lastFinished,
+          findMissingRunning: findingTasks,
+          lastFindMissing,
+          budgetEntryCount: entries.length,
+          pendingBudgetLines: budgetLines,
+          budgetReviewRunning: reviewingBudget,
           statusSuggestionShown: suggestion !== null,
+          planning: {
+            teamCount: teams.length,
+            pendingSuggestions: {
+              count: pendingOf(planningKinds),
+              newestAt: planningNewest ?? null,
+            },
+            running: planningBusy,
+            openPlaces: wholeEvent ? 0 : Math.max(0, total.positions - total.filled),
+            unassignedVolunteers: planning.unassignedVolunteers,
+          },
+          promotion: {
+            guard: guard.state,
+            taskCount: promoRows.length,
+            hasPlan: promoSuggestions.length > 0,
+            pendingActions: {
+              count: promoPending.length,
+              // Oldest first, so the last one is the newest.
+              newestAt: promoPending.at(-1)?.createdAt ?? null,
+            },
+            running: makingPromotionPlan,
+          },
           dismissed,
         }),
       },

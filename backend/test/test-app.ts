@@ -2,12 +2,16 @@ import type { INestApplication } from '@nestjs/common';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import type { LanguageModel } from 'ai';
 import { sql } from 'drizzle-orm';
+import { MockLanguageModelV4 } from 'ai/test';
 import request from 'supertest';
-import { AI_MODEL_RESOLVER, type AiModelResolver } from '../src/ai/ai-models.js';
+import { AiAvailability } from '../src/ai/availability/ai-availability.js';
+import { AI_MODEL_RESOLVER, type AiModelResolver } from '../src/ai/model-resolver.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import type { Database } from '../src/db/database.js';
+import { aiRun } from '../src/db/schema/index.js';
 import {
   EmailProvider,
   EmailProviderError,
@@ -69,14 +73,33 @@ export interface TestApp {
     email: string,
   ) => Promise<{ client: TestClient; user: { id: string; email: string }; invitationId: string }>;
   reset: () => Promise<void>;
+  /** Forgets every AI run, such as the one creating an event queued. */
+  clearRuns: () => Promise<void>;
   close: () => Promise<void>;
 }
 
+/** What a scripted model sees of one call. */
+export interface ModelCall {
+  system: string;
+  prompt: string;
+}
+
 /**
- * `aiAvailable`: Mila counts as available (as with an API key), so her hints show. No model is
- * ever called: resolving one throws, and nothing queues runs in tests.
+ * Without options Mila is off, as without an API key. With one of these she is available: asking
+ * her queues a run (so does creating an event), which nothing processes until the test hands it to
+ * the worker.
+ * - `aiAvailable`: no model is ever called: resolving one throws.
+ * - `respond`: every model call answers with what this returns (as JSON), so a test can drive a
+ *   runner or a drafting call end to end.
+ * - `model`: a mock model (`ai/test`) every feature uses.
  */
-export async function createTestApp(options: { aiAvailable?: boolean } = {}): Promise<TestApp> {
+export async function createTestApp(
+  options: {
+    aiAvailable?: boolean;
+    respond?: (call: ModelCall) => unknown;
+    model?: LanguageModel;
+  } = {},
+): Promise<TestApp> {
   const emails = new CapturingEmailProvider();
   const files = new FakeFileStorage();
   let builder = Test.createTestingModule({ imports: [AppModule] })
@@ -86,14 +109,47 @@ export async function createTestApp(options: { aiAvailable?: boolean } = {}): Pr
     .useValue([0, 0])
     .overrideProvider(FileStorage)
     .useValue(files);
-  if (options.aiAvailable) {
+  if (options.respond) {
+    const respond = options.respond;
     const resolver: AiModelResolver = {
-      enabled: true,
+      resolve: () =>
+        new MockLanguageModelV4({
+          doGenerate: async ({ prompt }) => {
+            const text = (role: string) =>
+              prompt
+                .filter((message) => message.role === role)
+                .flatMap((message) =>
+                  typeof message.content === 'string'
+                    ? [message.content]
+                    : message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])),
+                )
+                .join('\n');
+            const output = await respond({ system: text('system'), prompt: text('user') });
+            return {
+              content: [{ type: 'text', text: JSON.stringify(output) }],
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 50, text: 50, reasoning: 0 },
+              },
+              warnings: [],
+            };
+          },
+        }),
+    };
+    builder = builder.overrideProvider(AI_MODEL_RESOLVER).useValue(resolver);
+  } else if (options.aiAvailable || options.model) {
+    const { model } = options;
+    const resolver: AiModelResolver = {
       resolve: () => {
+        if (model) return model;
         throw new Error('Tests never call a model');
       },
     };
     builder = builder.overrideProvider(AI_MODEL_RESOLVER).useValue(resolver);
+  }
+  if (options.respond || options.model || options.aiAvailable) {
+    builder = builder.overrideProvider(AiAvailability).useValue({ enabled: true });
   }
   const moduleRef = await builder.compile();
 
@@ -142,11 +198,14 @@ export async function createTestApp(options: { aiAvailable?: boolean } = {}): Pr
           session, account, verification, user_profile, "user" restart identity cascade
       `);
     },
+    clearRuns: async () => {
+      await db.delete(aiRun);
+    },
     close: () => app.close(),
   };
 }
 
-type Method = 'get' | 'post' | 'patch' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
 export class TestClient {
   private readonly agent: ReturnType<typeof request.agent>;
@@ -165,6 +224,7 @@ export class TestClient {
 
   get = (path: string) => this.request('get', path);
   post = (path: string, body?: object) => this.request('post', path, body ?? {});
+  put = (path: string, body: object) => this.request('put', path, body);
   patch = (path: string, body: object) => this.request('patch', path, body);
   delete = (path: string) => this.request('delete', path);
 

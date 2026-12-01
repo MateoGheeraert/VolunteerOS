@@ -1,3 +1,4 @@
+import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { MILA_NAME, MilaAvatar } from './mila-avatar';
@@ -21,16 +22,11 @@ export function MilaThinking({ children, className }: { children: ReactNode; cla
 }
 
 /**
- * Marks something as coming from Mila anywhere in the app (a task she suggested, a filled-in
- * field): her small face and a label, in her colors.
+ * Marks something as coming from Mila anywhere in the app: her small face and a label, in her
+ * colors. The label is "Voorstel van Mila" unless said otherwise (a task she made, her name alone).
  */
-export function MilaBadge({
-  label = MILA_NAME,
-  className,
-}: {
-  label?: ReactNode;
-  className?: string;
-}) {
+export function MilaBadge({ label, className }: { label?: ReactNode; className?: string }) {
+  const t = useTranslations('mila.common');
   return (
     <span
       className={cn(
@@ -39,7 +35,7 @@ export function MilaBadge({
       )}
     >
       <MilaAvatar size="xs" />
-      {label}
+      {label ?? t('proposalBy', { name: MILA_NAME })}
     </span>
   );
 }

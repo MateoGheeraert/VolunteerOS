@@ -26,26 +26,17 @@ import { LiveUpdatesService } from '../jobs/live-updates.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import {
   acceptEventUpdateSchema,
-  acceptTaskSuggestionsSchema,
   aiEventStateSchema,
   aiMemorySchema,
-  aiRunSchema,
   aiUsageSchema,
   answerQuestionSchema,
-  createDraftTasksSchema,
-  draftTasksSchema,
   markSeenSchema,
-  taskDraftSchema,
   type AcceptEventUpdateInput,
-  type AcceptTaskSuggestionsInput,
   type AnswerQuestionInput,
-  type CreateDraftTasksInput,
-  type DraftTasksInput,
   type MarkSeenInput,
-} from './ai.schemas.js';
+} from './ai.api-schemas.js';
 import { AiMemoryService } from './suggestions/ai-memory.service.js';
 import { AiSuggestionsService } from './suggestions/ai-suggestions.service.js';
-import { TaskDraftsService } from './task-drafts/task-drafts.service.js';
 
 const uuid = new ParseUUIDPipe({ errorHttpStatusCode: 404 });
 
@@ -53,8 +44,9 @@ const uuid = new ParseUUIDPipe({ errorHttpStatusCode: 404 });
 const HEARTBEAT_MS = 25_000;
 
 /**
- * The agent on one event: its state, asking for suggestions, deciding on them, and a live stream
- * of updates. Suggestions change the event, so everything here needs 'manage'.
+ * What every AI feature shares on one event: the agent's state, a live stream of updates, questions
+ * and event updates, rejecting and marking seen. Asking and accepting are in the features' own
+ * controllers. Suggestions change the event, so everything here needs 'manage'.
  */
 @ApiTags('ai')
 @OrgScoped()
@@ -62,7 +54,6 @@ const HEARTBEAT_MS = 25_000;
 export class AiEventController {
   constructor(
     private readonly suggestions: AiSuggestionsService,
-    private readonly drafts: TaskDraftsService,
     private readonly live: LiveUpdatesService,
   ) {}
 
@@ -71,52 +62,6 @@ export class AiEventController {
   @ApiResponse({ status: 200, standardSchema: aiEventStateSchema })
   state(@CurrentEventAccess() access: EventAccess) {
     return this.suggestions.state(access);
-  }
-
-  /** Queues a task-suggestion run; the result arrives on the stream. */
-  @Post('task-suggestions')
-  @HttpCode(202)
-  @RequireEventAccess('manage')
-  @ApiResponse({ status: 202, standardSchema: aiRunSchema })
-  requestTaskSuggestions(@CurrentOrg() org: OrgContext, @CurrentEventAccess() access: EventAccess) {
-    return this.suggestions.requestTaskSuggestions(org, access);
-  }
-
-  /** Mila turns the organizer's own list into tasks to check; nothing is created yet. */
-  @Post('task-drafts')
-  @HttpCode(200)
-  @RequireEventAccess('manage')
-  @ApiResponse({ status: 200, standardSchema: taskDraftSchema })
-  draftTasks(
-    @CurrentOrg() org: OrgContext,
-    @CurrentEventAccess() access: EventAccess,
-    @Body({ schema: draftTasksSchema }) body: DraftTasksInput,
-  ) {
-    return this.drafts.draft(org, access, body.text);
-  }
-
-  /** Creates the drafted tasks the organizer kept, as they edited them. */
-  @Post('task-drafts/:runId/tasks')
-  @HttpCode(204)
-  @RequireEventAccess('manage')
-  createDraftTasks(
-    @CurrentOrg() org: OrgContext,
-    @CurrentEventAccess() access: EventAccess,
-    @Param('runId', uuid) runId: string,
-    @Body({ schema: createDraftTasksSchema }) body: CreateDraftTasksInput,
-  ) {
-    return this.drafts.create(org, access, runId, body);
-  }
-
-  @Post('suggestions/accept-tasks')
-  @HttpCode(204)
-  @RequireEventAccess('manage')
-  acceptTasks(
-    @CurrentOrg() org: OrgContext,
-    @CurrentEventAccess() access: EventAccess,
-    @Body({ schema: acceptTaskSuggestionsSchema }) body: AcceptTaskSuggestionsInput,
-  ) {
-    return this.suggestions.acceptTasks(org, access, body);
   }
 
   @Post('suggestions/:suggestionId/accept-update')

@@ -3,10 +3,10 @@ import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import { FormError } from '@/components/form-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EventAiPanel } from '@/features/ai/event-ai-panel';
 import { isOrgAdmin } from '@/features/members/permissions';
 import { todayInBrussels } from '@/features/tasks/task-rules';
 import { TasksView } from '@/features/tasks/tasks-view';
+import { getMilaState } from '@/server/ai/queries';
 import { getActiveMember, listMembers } from '@/server/auth';
 import { getEvent, listEventManagers } from '@/server/events/queries';
 import { listLabels } from '@/server/labels/queries';
@@ -28,13 +28,14 @@ export default function EventTasksPage({ params }: PageProps<'/events/[eventId]/
  */
 async function EventTasks({ params }: Pick<PageProps<'/events/[eventId]/tasks'>, 'params'>) {
   const { eventId } = await params;
-  const [event, tasks, labels, me, members, managers, t] = await Promise.all([
+  const [event, tasks, labels, me, members, managers, mila, t] = await Promise.all([
     getEvent(eventId),
     listTasks(eventId),
     listLabels(eventId),
     getActiveMember(),
     listMembers(),
     listEventManagers(eventId),
+    getMilaState(eventId),
     getTranslations(),
   ]);
   const canManage = isOrgAdmin(me.role) || managers.some((manager) => manager.userId === me.userId);
@@ -43,13 +44,9 @@ async function EventTasks({ params }: Pick<PageProps<'/events/[eventId]/tasks'>,
   return (
     <div className="flex flex-col gap-4">
       {readOnly && <FormError message={t('tasks.readOnly')} />}
-      {canManage && !readOnly && (
-        <Suspense fallback={null}>
-          <EventAiPanel eventId={event.id} />
-        </Suspense>
-      )}
       <TasksView
         tasks={tasks}
+        mila={mila}
         mode="event"
         event={{ id: event.id, endsAt: event.endsAt }}
         userId={me.userId}
