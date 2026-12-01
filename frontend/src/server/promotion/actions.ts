@@ -8,24 +8,20 @@ import {
   promotionPlanControllerAccept,
   promotionPlanControllerRequest,
 } from '@/api/generated';
+import { zAcceptPromoActions } from '@/api/generated/zod.gen';
+import { askMilaSchema, instructionBody } from '@/features/ai/schemas';
 import {
-  acceptPromoAsIsSchema,
   audienceApiFields,
   audienceFormSchema,
-  requestPlanSchema,
   toAudienceBody,
 } from '@/features/promotion/schemas';
 import { taskApiFields, taskFormSchema, toTaskBody } from '@/features/tasks/schemas';
 import { msg } from '@/i18n/keys';
 import { actionClient } from '../action-client';
+import { asksMila } from '../ai/ask-mila';
+import { revalidateEvent } from '../ai/revalidate';
 
 const id = z.uuid();
-
-/** Accepted actions become tasks, labels and budget lines: refresh every page of the event. */
-function revalidateEvent(eventId: string) {
-  revalidatePath(`/events/${eventId}`, 'layout');
-  revalidatePath('/tasks');
-}
 
 /** Saves the whole Publiek. Bind the event. */
 export const updateAudience = actionClient
@@ -52,22 +48,15 @@ export const createPromotionTask = actionClient
 
 /** "Maak promotieplan", optionally steered. Bind the event. */
 export const requestPromotionPlan = actionClient
-  .metadata({
-    name: 'requestPromotionPlan',
-    conflictMessage: msg('promotion.plan.unavailable'),
-    conflictMessages: [
-      { prefix: 'promotion: audience', message: msg('promotion.plan.blockedError') },
-      { prefix: 'promotion: disabled', message: msg('promotion.plan.disabledError') },
-    ],
-  })
+  .metadata({ name: 'requestPromotionPlan', ...asksMila })
   .bindArgsSchemas([id])
-  .inputSchema(requestPlanSchema)
+  .inputSchema(askMilaSchema)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
     await promotionPlanControllerRequest({
       path: { eventId },
-      body: { instruction: parsedInput.instruction || undefined },
+      body: instructionBody(parsedInput),
     });
-    revalidatePath(`/events/${eventId}`, 'layout');
+    revalidateEvent(eventId);
   });
 
 /**
@@ -78,7 +67,7 @@ export const acceptPromoAction = actionClient
   .metadata({
     name: 'acceptPromoAction',
     apiFields: taskApiFields,
-    conflictMessage: msg('ai.alreadyHandled'),
+    conflictMessage: msg('mila.common.alreadyHandled'),
   })
   .bindArgsSchemas([id, id, z.boolean()])
   .inputSchema(taskFormSchema)
@@ -92,21 +81,13 @@ export const acceptPromoAction = actionClient
 
 /** Several promo actions at once, as suggested. Bind the event. */
 export const acceptPromoActionsAsIs = actionClient
-  .metadata({ name: 'acceptPromoActionsAsIs', conflictMessage: msg('ai.alreadyHandled') })
+  .metadata({ name: 'acceptPromoActionsAsIs', conflictMessage: msg('mila.common.alreadyHandled') })
   .bindArgsSchemas([id])
-  .inputSchema(acceptPromoAsIsSchema)
+  .inputSchema(zAcceptPromoActions)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
     await promotionPlanControllerAccept({
       path: { eventId },
-      body: {
-        items: parsedInput.items.map(
-          ({ suggestionId, title, description, dueDate, addBudgetLine }) => ({
-            suggestionId,
-            task: { title, description: description || null, dueDate },
-            addBudgetLine,
-          }),
-        ),
-      },
+      body: parsedInput,
     });
     revalidateEvent(eventId);
   });

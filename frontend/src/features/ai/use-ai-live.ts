@@ -11,11 +11,10 @@ const REFRESH_DELAY_MS = 300;
  * change (also from another organizer's screen), the server components render again with fresh
  * data. The browser reconnects the stream by itself after a dropped connection.
  */
-export function useAiLive(eventId: string, enabled: boolean): void {
+export function useAiLive(eventId: string): void {
   const router = useRouter();
 
   useEffect(() => {
-    if (!enabled) return;
     const source = new EventSource(`/api/events/${eventId}/ai/stream`);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -28,5 +27,5 @@ export function useAiLive(eventId: string, enabled: boolean): void {
       clearTimeout(timer);
       source.close();
     };
-  }, [eventId, enabled, router]);
+  }, [eventId, router]);
 }

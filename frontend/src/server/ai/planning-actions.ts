@@ -1,150 +1,137 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
-  planningAiControllerAcceptPlacements,
-  planningAiControllerAcceptRule,
-  planningAiControllerAcceptShiftChange,
-  planningAiControllerAcceptTeams,
-  planningAiControllerCreateDraftRules,
-  planningAiControllerDiscardPlacements,
-  planningAiControllerDraftRules,
-  planningAiControllerRequestAllocation,
-  planningAiControllerRequestShiftSuggestions,
+  allocationControllerAcceptNoteRules,
+  allocationControllerAcceptPlacements,
+  allocationControllerDiscardPlacements,
+  allocationControllerRequest,
   planningRuleControllerCreate,
   planningRuleControllerRemove,
   planningRuleControllerUpdate,
+  ruleDraftsControllerCreate,
+  ruleDraftsControllerDraft,
+  shiftSuggestionsControllerAcceptChanges,
+  shiftSuggestionsControllerAcceptTeams,
+  shiftSuggestionsControllerRequest,
 } from '@/api/generated';
 import {
-  acceptTeamsSchema,
-  createRulesSchema,
-  placementsSchema,
-  ruleSchema,
-  ruleTextSchema,
-} from '@/features/ai/planning/schemas';
+  zAcceptNoteRules,
+  zAcceptShiftChanges,
+  zAcceptTeamSuggestions,
+  zAllocationPlacements,
+  zCreatePlanningRule,
+  zCreateRulesFromDraft,
+} from '@/api/generated/zod.gen';
+import { askMilaSchema, instructionBody } from '@/features/ai/schemas';
+import { ruleTextSchema } from '@/features/planning/mila/schemas';
 import { msg } from '@/i18n/keys';
 import { actionClient } from '../action-client';
+import { asksMila } from './ask-mila';
+import { revalidateEvent } from './revalidate';
 
 /** Mila on the planning page (docs/info.md §7.7.1) and the planning rules. */
 
 const id = z.uuid();
-const handled = msg('ai.alreadyHandled');
-
-/** The planning, the overview's planning card and Mila's state all change. */
-const revalidateEvent = (eventId: string) => revalidatePath(`/events/${eventId}`, 'layout');
+const handled = msg('mila.common.alreadyHandled');
 
 /** "Stel teams en shiften voor", with what the organizer asks for (empty: Mila decides). Bind the event. */
 export const requestShiftSuggestions = actionClient
-  .metadata({ name: 'requestShiftSuggestions', conflictMessage: msg('ai.unavailable') })
+  .metadata({ name: 'requestShiftSuggestions', ...asksMila })
   .bindArgsSchemas([id])
-  .inputSchema(z.object({ instruction: z.string().trim().max(500) }))
+  .inputSchema(askMilaSchema)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
-    await planningAiControllerRequestShiftSuggestions({
+    await shiftSuggestionsControllerRequest({
       path: { eventId },
-      body: { instruction: parsedInput.instruction || undefined },
+      body: instructionBody(parsedInput),
     });
     revalidateEvent(eventId);
   });
 
 /** "Laat Mila verdelen". Bind the event. */
 export const requestAllocation = actionClient
-  .metadata({ name: 'requestAllocation', conflictMessage: msg('ai.unavailable') })
+  .metadata({ name: 'requestAllocation', ...asksMila })
   .bindArgsSchemas([id])
   .action(async ({ bindArgsParsedInputs: [eventId] }) => {
-    await planningAiControllerRequestAllocation({ path: { eventId } });
+    await allocationControllerRequest({ path: { eventId } });
     revalidateEvent(eventId);
   });
 
 /** "Vertel Mila iets over de planning": rule chips to check. Bind the event. */
 export const draftRules = actionClient
-  .metadata({ name: 'draftRules', conflictMessage: msg('ai.unavailable') })
+  .metadata({ name: 'draftRules', ...asksMila })
   .bindArgsSchemas([id])
   .inputSchema(ruleTextSchema)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
-    const { data } = await planningAiControllerDraftRules({ path: { eventId }, body: parsedInput });
+    const { data } = await ruleDraftsControllerDraft({ path: { eventId }, body: parsedInput });
     return data;
   });
 
 /** Saves the chips the organizer kept. Bind the event and the drafting run. */
 export const createDraftRules = actionClient
-  .metadata({ name: 'createDraftRules', conflictMessage: msg('milaPlanning.rules.duplicate') })
+  .metadata({ name: 'createDraftRules', conflictMessage: msg('mila.planning.rules.duplicate') })
   .bindArgsSchemas([id, id])
-  .inputSchema(createRulesSchema)
+  .inputSchema(zCreateRulesFromDraft)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, runId] }) => {
-    await planningAiControllerCreateDraftRules({ path: { eventId, runId }, body: parsedInput });
+    await ruleDraftsControllerCreate({ path: { eventId, runId }, body: parsedInput });
     revalidateEvent(eventId);
   });
 
 /** Team cards, as edited or as suggested. Bind the event. */
 export const acceptTeamSuggestions = actionClient
-  .metadata({ name: 'acceptTeamSuggestions', conflictMessage: handled })
+  .metadata({
+    name: 'acceptTeamSuggestions',
+    conflictMessage: handled,
+    conflictMessages: [{ prefix: 'name: ', message: msg('planning.teams.nameTaken') }],
+  })
   .bindArgsSchemas([id])
-  .inputSchema(acceptTeamsSchema)
+  .inputSchema(zAcceptTeamSuggestions)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
-    await planningAiControllerAcceptTeams({
-      path: { eventId },
-      body: {
-        items: parsedInput.items.map((item) => ({
-          ...item,
-          team: {
-            name: item.team.name,
-            description: item.team.description || null,
-            defaultMeetingPoint: item.team.defaultMeetingPoint || null,
-          },
-        })),
-      },
-    });
+    await shiftSuggestionsControllerAcceptTeams({ path: { eventId }, body: parsedInput });
     revalidateEvent(eventId);
   });
 
-/** Bind the event and the card. */
-export const acceptShiftChange = actionClient
-  .metadata({ name: 'acceptShiftChange', conflictMessage: handled })
-  .bindArgsSchemas([id, id])
-  .inputSchema(z.object({ capacity: z.number().int().min(1).max(500).optional() }))
-  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
-    await planningAiControllerAcceptShiftChange({
-      path: { eventId, suggestionId },
-      body: parsedInput,
-    });
+/** Extra shifts and other capacities, as set by the organizer. Bind the event. */
+export const acceptShiftChanges = actionClient
+  .metadata({ name: 'acceptShiftChanges', conflictMessage: handled })
+  .bindArgsSchemas([id])
+  .inputSchema(zAcceptShiftChanges)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
+    await shiftSuggestionsControllerAcceptChanges({ path: { eventId }, body: parsedInput });
     revalidateEvent(eventId);
   });
 
-/** A rule read from a note, as the organizer set it. Bind the event and the card. */
-export const acceptRuleSuggestion = actionClient
-  .metadata({ name: 'acceptRuleSuggestion', conflictMessage: handled })
-  .bindArgsSchemas([id, id])
-  .inputSchema(z.object({ rule: ruleSchema }))
-  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
-    await planningAiControllerAcceptRule({ path: { eventId, suggestionId }, body: parsedInput });
+/** Rules read from notes, as the organizer set them. Bind the event. */
+export const acceptNoteRules = actionClient
+  .metadata({ name: 'acceptNoteRules', conflictMessage: handled })
+  .bindArgsSchemas([id])
+  .inputSchema(zAcceptNoteRules)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
+    await allocationControllerAcceptNoteRules({ path: { eventId }, body: parsedInput });
     revalidateEvent(eventId);
   });
 
-/** Takes over placements of the proposal. Bind the event and the proposal. */
+/** Takes over placements of her allocation. Bind the event. */
 export const acceptPlacements = actionClient
   .metadata({ name: 'acceptPlacements', conflictMessage: handled })
-  .bindArgsSchemas([id, id])
-  .inputSchema(placementsSchema)
-  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
-    const { data } = await planningAiControllerAcceptPlacements({
-      path: { eventId, suggestionId },
+  .bindArgsSchemas([id])
+  .inputSchema(zAllocationPlacements)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
+    const { data } = await allocationControllerAcceptPlacements({
+      path: { eventId },
       body: parsedInput,
     });
     revalidateEvent(eventId);
     return data;
   });
 
-/** Drops placements from the proposal. Bind the event and the proposal. */
+/** Drops placements from her allocation. Bind the event. */
 export const discardPlacements = actionClient
   .metadata({ name: 'discardPlacements', conflictMessage: handled })
-  .bindArgsSchemas([id, id])
-  .inputSchema(placementsSchema)
-  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, suggestionId] }) => {
-    await planningAiControllerDiscardPlacements({
-      path: { eventId, suggestionId },
-      body: parsedInput,
-    });
+  .bindArgsSchemas([id])
+  .inputSchema(zAllocationPlacements)
+  .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
+    await allocationControllerDiscardPlacements({ path: { eventId }, body: parsedInput });
     revalidateEvent(eventId);
   });
 
@@ -152,9 +139,9 @@ export const discardPlacements = actionClient
 
 /** Bind the event. */
 export const createPlanningRule = actionClient
-  .metadata({ name: 'createPlanningRule', conflictMessage: msg('milaPlanning.rules.duplicate') })
+  .metadata({ name: 'createPlanningRule', conflictMessage: msg('mila.planning.rules.duplicate') })
   .bindArgsSchemas([id])
-  .inputSchema(ruleSchema)
+  .inputSchema(zCreatePlanningRule)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId] }) => {
     await planningRuleControllerCreate({ path: { eventId }, body: parsedInput });
     revalidateEvent(eventId);
@@ -162,9 +149,9 @@ export const createPlanningRule = actionClient
 
 /** Bind the event and the rule. */
 export const updatePlanningRule = actionClient
-  .metadata({ name: 'updatePlanningRule', conflictMessage: msg('milaPlanning.rules.duplicate') })
+  .metadata({ name: 'updatePlanningRule', conflictMessage: msg('mila.planning.rules.duplicate') })
   .bindArgsSchemas([id, id])
-  .inputSchema(ruleSchema)
+  .inputSchema(zCreatePlanningRule)
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, ruleId] }) => {
     await planningRuleControllerUpdate({ path: { eventId, ruleId }, body: parsedInput });
     revalidateEvent(eventId);

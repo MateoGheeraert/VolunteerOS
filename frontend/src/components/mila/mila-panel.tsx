@@ -4,7 +4,7 @@ import { MILA_NAME, MilaAvatar } from './mila-avatar';
 
 /**
  * Mila's corner of a page: a lavender surface with her face, name and a line about what she does
- * here. `action` sits on the right (e.g. "Stel taken voor"); everything she proposes goes inside.
+ * here. `action` sits on the right (e.g. "Zoek ontbrekende taken"); everything she proposes goes inside.
  */
 export function MilaPanel({
   subtitle,
