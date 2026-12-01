@@ -15,12 +15,6 @@ export const MIN_AGE = 13;
 export const DEFAULT_PHONE_COUNTRY = 'BE';
 export const DEFAULT_ADDRESS_COUNTRY = 'BE';
 
-/** Today's calendar day in Brussels ("2026-11-18"). */
-export function todayInBrussels(now = new Date()): string {
-  // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels' }).format(now);
-}
-
 /** Completed years between a birth date and a day, both "YYYY-MM-DD". */
 export function ageOn(birthDate: string, day: string): number {
   const [by, bm, bd] = birthDate.split('-').map(Number) as [number, number, number];

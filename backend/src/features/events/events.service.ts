@@ -21,7 +21,7 @@ import type { OrgContext } from '../../authz/org-context.js';
 import { copyEditionRules } from '../planning/planning-rule.service.js';
 import { shiftWindow, shiftsOutside } from '../planning/planning-rules.js';
 import { AUDIENCE_LOGGED_VALUES } from '../promotion/promotion-rules.js';
-import { canArchive, canTransition, isReadOnly } from './event-status.js';
+import { assertWritable, canArchive, canTransition } from './event-status.js';
 import { EventsRepository, type EditionRef } from './events.repository.js';
 
 /**
@@ -140,9 +140,7 @@ export class EventsService {
     input: UpdateEventInput,
     tx?: Transaction,
   ): Promise<EventDto> {
-    if (isReadOnly(current.status)) {
-      throw new ConflictException('An archived event cannot be changed');
-    }
+    assertWritable(current);
     if (input.status && !canTransition(current.status, input.status)) {
       throw new ConflictException(`Cannot change status from ${current.status} to ${input.status}`);
     }

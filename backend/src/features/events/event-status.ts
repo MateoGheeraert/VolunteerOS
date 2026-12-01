@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import type { EventStatus } from '../../db/schema/index.js';
 
 /**
@@ -17,3 +18,10 @@ export const canTransition = (from: EventStatus, to: EventStatus) =>
 export const canArchive = (from: EventStatus) => from !== 'archived';
 
 export const isReadOnly = (status: EventStatus) => status === 'archived';
+
+/** Archived events are read-only, with everything in them. */
+export function assertWritable(event: { status: EventStatus }): void {
+  if (isReadOnly(event.status)) {
+    throw new ConflictException('An archived event cannot be changed');
+  }
+}

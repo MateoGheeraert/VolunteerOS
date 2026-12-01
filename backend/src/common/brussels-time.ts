@@ -1,7 +1,7 @@
 /**
- * Clock times and calendar days in Brussels, where the organizations are. Shifts are stored as
- * instants; planning rules ("niet vóór 18:00") and Mila's shift suggestions speak in local clock
- * times. Pure, so the solver and the planners stay unit-testable.
+ * Clock times and calendar days in Brussels, where the organizations are. Instants are stored in
+ * UTC; due dates, planning rules ("niet vóór 18:00") and Mila speak in local days and clock times.
+ * Pure, so the rules, the solver and the planners stay unit-testable.
  */
 
 const TIME_ZONE = 'Europe/Brussels';
@@ -39,6 +39,13 @@ export function brusselsDay(at: Date): string {
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
+/** Today's calendar day in Brussels. */
+export const todayInBrussels = (now = new Date()): string => brusselsDay(now);
+
+/** Midnight on the first of the calendar month in Brussels. */
+export const startOfBrusselsMonth = (at: Date): Date =>
+  fromBrussels(`${brusselsDay(at).slice(0, 7)}-01`, '00:00');
+
 /** The clock time in Brussels, `HH:MM`. */
 export function brusselsClock(at: Date): string {
   const p = localParts(at);
@@ -66,7 +73,7 @@ export function fromBrussels(day: string, time: string): Date {
   return new Date(naive - offsetMinutes(new Date(first)) * 60_000);
 }
 
-/** `YYYY-MM-DD` plus `days`. */
+/** `YYYY-MM-DD` plus `days`, as a calendar date (no time zone involved). */
 export function addDays(day: string, days: number): string {
   const result = new Date(`${day}T00:00:00Z`);
   result.setUTCDate(result.getUTCDate() + days);

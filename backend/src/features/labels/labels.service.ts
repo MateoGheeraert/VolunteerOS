@@ -1,17 +1,12 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database } from '../../db/database.js';
-import type { EventRow, LabelRow } from '../../db/schema/index.js';
+import type { Database, DbExecutor } from '../../db/database.js';
+import type { LabelRow } from '../../db/schema/index.js';
 import { rethrowUnique } from '../../db/unique-violation.js';
-import { isReadOnly } from '../events/event-status.js';
+import { assertWritable } from '../events/event-status.js';
 import { LabelsRepository } from './labels.repository.js';
 import type {
   CreateLabelInput,
@@ -110,9 +105,14 @@ export class LabelsService {
   }
 
   /** The distinct, sorted label ids, after checking they are live labels of the event. */
-  async assertLabels(eventId: string, labelIds: string[]): Promise<string[]> {
+  async assertLabels(
+    eventId: string,
+    labelIds: string[],
+    /** The caller's transaction, when it may have created one of the labels. */
+    db?: DbExecutor,
+  ): Promise<string[]> {
     const unique = [...new Set(labelIds)].sort();
-    if ((await this.labels.count(eventId, unique)) !== unique.length) {
+    if ((await this.labels.count(eventId, unique, db)) !== unique.length) {
       throw new BadRequestException('labelIds: unknown label');
     }
     return unique;
@@ -122,13 +122,6 @@ export class LabelsService {
     const row = await this.labels.find(eventId, labelId);
     if (!row) throw new NotFoundException('Label not found');
     return row;
-  }
-}
-
-/** Archived events are read-only, their labels included. */
-function assertWritable(event: EventRow): void {
-  if (isReadOnly(event.status)) {
-    throw new ConflictException('An archived event cannot be changed');
   }
 }
 

@@ -1,16 +1,11 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity, type ActivityScope } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
 import type { Database, Transaction } from '../../db/database.js';
-import type { BudgetEntryRow, EventRow } from '../../db/schema/index.js';
-import { isReadOnly } from '../events/event-status.js';
+import type { BudgetEntryRow } from '../../db/schema/index.js';
+import { assertWritable } from '../events/event-status.js';
 import { LabelsService } from '../labels/labels.service.js';
 import { SuppliersService } from '../suppliers/suppliers.service.js';
 import { canSeeTask, type TaskViewer } from '../tasks/task-rules.js';
@@ -90,7 +85,7 @@ export class BudgetService {
     assertWritable(access.event);
     if (input.taskId) await this.assertTask(eventId, input.taskId);
     if (input.supplierId) await this.suppliers.assertPickable(org.organizationId, input.supplierId);
-    const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? []);
+    const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? [], tx);
 
     const row = await this.budget.insert(tx, eventId, org.userId, {
       type: input.type,
@@ -199,7 +194,7 @@ export class BudgetService {
   /**
    * An estimated expense for a task created in the same transaction (accepting one of Mila's
    * promo actions, docs/info.md §7.11). The caller made the task, so it is not looked up again:
-   * outside the transaction it doesn't exist yet. The labels must already be committed.
+   * outside the transaction it doesn't exist yet.
    */
   async createTaskExpenseInTransaction(
     tx: Transaction,
@@ -209,7 +204,7 @@ export class BudgetService {
   ): Promise<BudgetEntryRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    const labelIds = await this.labels.assertLabels(eventId, input.labelIds);
+    const labelIds = await this.labels.assertLabels(eventId, input.labelIds, tx);
     const row = await this.budget.insert(tx, eventId, org.userId, {
       type: 'expense',
       title: input.title,
@@ -254,13 +249,6 @@ const viewerOf = (org: OrgContext, access: EventAccess): TaskViewer => ({
   userId: org.userId,
   canManage: access.canManage,
 });
-
-/** Archived events are read-only, their budget included. */
-function assertWritable(event: EventRow): void {
-  if (isReadOnly(event.status)) {
-    throw new ConflictException('An archived event cannot be changed');
-  }
-}
 
 /** The linked task shows only to whoever may see it, like everywhere else. */
 export function toBudgetEntryDto(viewer: TaskViewer, view: BudgetEntryView): BudgetEntryDto {
