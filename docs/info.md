@@ -379,9 +379,9 @@ Statuses:
 
 **Mila on the overview: a balance, not a bombardment.**
 
-- Mila only shows where she can act: the Tasks, Planning and Budget cards (§7.7.1, §7.9).
+- Mila only shows where she can act: the Tasks, Planning, Budget and Promotie cards (§7.7.1, §7.9, §7.11). Asking for shifts, a budget or a promotion plan opens the same dialog as on its page. On an archived event she is not shown.
 - In an empty card she *is* the empty state ("Zal ik de eerste taken voor je opstellen?"), so a new event gets her help everywhere she can give it. This follows from the data, not from counting visits.
-- In a card with data she only speaks when she has something concrete: pending suggestions to review, or a check for missing tasks that hasn't run in 14 days (only more than 7 days before the event). Never a generic "I can help".
+- In a card with data she only speaks when she has something concrete: pending suggestions to review, or a check for missing tasks that hasn't run in 14 days (only more than 7 days before the event). Never a generic "I can help", with one exception: without a promotion plan, the Promotie card offers one in a small chip.
 - Her setup offer in an empty card is always shown in full (it is the empty state). Of her other hints at most one on the page is highlighted, chosen by priority, and none while the status banner shows; the rest are a small chip.
 - A dismissed hint stays away for that user and event until its situation changes (`mila_hint_dismissal`: user, event, hint key and a fingerprint of the situation).
 - Her task suggestions are reviewed on the task page; her questions in the "Vraag Mila" modal.
@@ -612,7 +612,7 @@ These responsibilities must remain separate.
 
 Mila helps in two steps on the Planning tab: she suggests the **teams and shifts**, and later she proposes **who goes where**. The split of §7.7 holds: the model reads language (history, notes, the organizer's text); a pure, unit-tested solver does the allocation. Everything she makes is a proposal the organizer decides on; nothing reaches volunteers until the organizer publishes (§7.5).
 
-**On the page.** One Mila line above the board (`PlanningMilaBar`, like the task page's): her message, "Stel teams en shiften voor", "Laat Mila verdelen", "Regels (n)", an input "Vertel Mila iets over de planning", and "Alles toevoegen (n)" when she proposes several teams. Her proposals stand in the schedule itself, dashed and lavender: a new team as a lane below the real ones, an extra shift as a card among its team's shifts, another capacity as a line on the shift. The day tabs include days she proposes shifts on. Rules she read in the notes wait at the top of the Regels dialog. The overview's "Bekijk voorstellen" (`?mila=voorstellen`) scrolls to the first proposal, or opens Regels when only those wait.
+**On the page.** One Mila line above the board (like the task page's): her message, "Stel teams en shiften voor", "Laat Mila verdelen", "Regels (n)", an input "Vertel Mila iets over de planning", and "Alles toevoegen (n)" when she proposes several teams or shift changes. Her proposals stand in the schedule itself, dashed and lavender: a new team as a lane below the real ones, an extra shift as a card among its team's shifts, another capacity as a line on the shift. The day tabs include days she proposes shifts on. Rules she read in the notes wait at the top of the Regels dialog. The overview's "Bekijk voorstellen" (`?mila=voorstellen`) scrolls to the first proposal, or opens Regels when only those wait.
 
 **A. Teams and shifts ("Stel teams en shiften voor")** — a queued run, feature `shift_suggestions`. The button opens a dialog with an optional request ("twee shiften afwas en twee aan de bar, 18–21 en 21–01"). Empty: Mila proposes herself, as below. Filled: the request (`[R]` in the context, cited as `request`) replaces her own proposal; the request rules are added to the system prompt only then, so runs without one keep the plain prompt. A new run replaces the proposals still open; an explicit request may bring back a team rejected earlier.
 
@@ -621,10 +621,10 @@ Mila helps in two steps on the Planning tab: she suggests the **teams and shifts
   2. When there is no history (or for teams the history lacks): a staffing rules-of-thumb catalogue, typed TS constants per event type and team (`src/ai/shift-suggestions/staffing-catalogue.ts`), e.g. bar ≈ 1 volunteer per 75 visitors per hour at the peak, shifts of 3–4 hours, setup the day before. Code turns each rule into a headcount for this event's expected attendance and opening hours, so the model gets numbers, not formulas.
   - Plus the event's window (setup start to teardown end), its expected attendance (and the previous edition's actual one), and the teams and shifts it already has.
 - **Two kinds of card, each citing its source** (a previous team or shift `P1`, a catalogue rule `C2`, the event `E`):
-  - `team_suggestion`: one new team with its shifts ("Bar + 3 shiften"). Gone stale once a team with that name exists.
-  - `shift_change` on an existing team: an extra shift, or another capacity ("Bar laat 4 → 6, bij 800 bezoekers"). Gone stale once the shift is gone, or already has that capacity or start.
+  - `team_suggestion`: one new team with its shifts ("Bar + 3 shiften"). Closed as stale once a team with that name exists.
+  - `shift_change` on an existing team: an extra shift, or another capacity ("Bar laat 4 → 6, bij 800 bezoekers"). Closed as stale once its team or shift is gone, or already has that capacity or start.
 - **Server-side rules:** uncited cards are dropped; a shift running past the event's window is cut to it (when at least an hour is left) and keeps the times asked for, shown on the card, instead of being dropped; capacity 1–500; at most 8 shifts per team and 10 cards per run; a team name that exists is not suggested again. Taking over the allocation checks every placement again against the board as it is then (shift limits, rules added since, people placed by hand) and skips what no longer fits. Time rules read the night after the event's day as the same night: a shift at 00:30 is "after 23:00".
-- **Accepting** a team creates the team and its shifts in one transaction, through the planning service, with the card as the activity log's source. "Bewerken" opens a large dialog to change the team's name, description and meeting point, and to edit or untick shifts. Several team cards can be added at once with "Alles toevoegen".
+- **Accepting** a team creates the team and its shifts in one transaction, through the planning service, with the card as the activity log's source. "Bewerken en toevoegen" opens a large dialog to change the team's name, description and meeting point, and to edit or untick shifts. Several team cards can be added at once with "Alles toevoegen".
 
 **B. Planning rules** — the organizer's knowledge about people, kept as data (`planning_rule`).
 
@@ -637,7 +637,7 @@ Mila helps in two steps on the Planning tab: she suggests the **teams and shifts
 
 **C. Allocation ("Laat Mila verdelen")** — a queued run, feature `allocation`.
 
-1. Mila reads the notes (one model call, skipped when nobody wrote a note).
+1. Mila reads the notes (one model call, skipped when nobody wrote a note). When the model can't answer, the solver still runs without the notes, and she says so.
 2. A pure greedy solver (`src/features/planning/allocation.ts`) fills **only open places, with volunteers who still have room**. It never moves or removes an existing assignment, proposed or confirmed.
    - Hard: marked availability (or the whole event), no overlap, the shift's capacity, the event's shifts per volunteer (or a lower "at most N" rule), and every hard rule.
    - Soft, as a score: the preferred team, "prefers team", "preferably together", an even spread (people with fewer shifts first), the same team as at the previous edition.
@@ -819,20 +819,20 @@ Volunteer organizers promote their event with whatever they did last year. Mila 
 - Blocked when the audience (no doelgroep chosen) is missing. (The event date is always set.)
 - A warning listing the missing fields, with a link to Publiek, when the pitch or the expected attendance is missing.
 - Less than 3 weeks before the start: a warning, and only last-minute actions (lead time within the weeks left).
-- Once the event has started, and on archived events: disabled.
+- Once the event has started, and on archived events: disabled; on an archived event Mila isn't shown.
 
-**Regenerate** replaces the pending promo suggestions only: they are closed, and the new run's actions are saved. Rejected and accepted actions never come back. An optional instruction box lets the organizer steer the run ("meer Instagram, geen drukwerk"); it is stored on the run (`ai_run.instruction`).
+**Regenerate** replaces the pending promo suggestions only: they are closed, and the new run's actions are saved. Accepted actions never come back, and a rejected one only when the organizer's instruction asks for it (`[R]`, cited as `request`). An optional instruction box lets the organizer steer the run ("meer Instagram, geen drukwerk"); it is stored on the run (`ai_run.instruction`).
 
-**Accept** opens the TaskForm, prefilled: the action's title, the how-to as description, the due date, and the **Promotie** label (created, purple, when the event has none; the server always adds it). Everything is editable before saving. "Voeg geselecteerde toe" adds several as they are. A checkbox "Ook begrotingslijn toevoegen" also creates an estimated expense with the action's cost, labelled Promotie and linked to the new task. The task, the label and the budget line carry the suggestion as their source in the activity log.
+**Accept.** "Toevoegen" creates the action's task as proposed, "Alles toevoegen (n)" all of them, with an estimated expense when the action has a cost. "Bewerken en toevoegen" opens the TaskForm, prefilled: the action's title, the how-to as description, the due date, and the **Promotie** label (created, purple, when the event has none; the server always adds it), with a checkbox "Ook begrotingslijn toevoegen". The expense is labelled Promotie and linked to the new task. The task, the label and the budget line carry the suggestion as their source in the activity log.
 
 **The Promotie tab:**
 
 - Mila on top, in one line (like on the task page): what she is doing and one button. "Help me met een promotieplan" (or "Nieuw plan") opens a dialog with the guards' warnings, the budget she works with and the optional instruction. Blocked: the button opens the Publiek instead.
-- A timeline: a vertical line with dots, in weeks before the event, ending at the event itself (tasks without a due date after it). Promotie tasks are solid dots (green with a check when done, red when overdue, in a red "Te laat" group on top) on white rows, with a "van Mila" badge when they came from her plan. Mila's pending actions are dashed dots on dashed lavender cards marked "Voorstel van Mila". A legend and the pilot metric "X voorgesteld · Y aanvaard · Z klaar" (actions suggested ever, accepted, and accepted ones whose task is done) sit above the line.
+- A timeline: a vertical line with dots, in weeks before the event, ending at the event itself (tasks without a due date after it). Promotie tasks are solid dots (green with a check when done, red when overdue, in a red "Te laat" group on top) on white rows, with a "van Mila" badge when they came from her plan. Mila's pending actions are dashed dots on dashed lavender cards with the badge "Voorstel van {name}". A legend and the pilot metric "X voorgesteld · Y aanvaard · Z klaar" (actions suggested ever, accepted, and accepted ones whose task is done) sit above the line.
 - **Eigen actie**: managers add their own promotion action from the timeline, in the task dialog with the Promotie label already on (`POST /events/:id/promotion/tasks` adds the label server-side, creating it when the event has none). Mila's context lists every Promotie task as already planned, so she plans around them.
 - The Publiek at the bottom, in one line once filled in (audiences, visitors and size band, entry, promotion budget left, ages, region); the pitch and descriptions stay in its dialog.
 
-**Dashboard card "Promotie"** (§7.2): the open and overdue Promotie tasks, the next one with its due date, and "Maak promotieplan" when there is no plan yet (no promo suggestion ever). Red when `overduePromoTasks` (a pure, unit-tested rule in `overview-rules.ts`) finds an overdue Promotie task; neutral without Promotie tasks; green otherwise.
+**Dashboard card "Promotie"** (§7.2): the open and overdue Promotie tasks, the next one with its due date, and Mila's hint like the other cards: make a plan when there is none yet (no promo suggestion ever), fill in the Publiek when it is missing, or review the actions that wait. Red when `overduePromoTasks` (a pure, unit-tested rule in `overview-rules.ts`) finds an overdue Promotie task; neutral without Promotie tasks; green otherwise.
 
 **Evals** (`pnpm ai:eval`, `promotion-plan.fixtures.ts`): a student party (16–25, M), a family day (gezinnen, S, no budget), the Kerstmarkt with history (the late printer note must come through), a nearly empty Publiek, and an event in two weeks. Code checks: different catalogue picks for the student party and the family day, cost within budget, no due dates in the past, everything cited.
 
@@ -1217,23 +1217,37 @@ AI features should use:
 
 **Decision (November 2026): the Vercel AI SDK with OpenAI, behind our own `ai` module in Nest. No agent framework (Mastra and the like) for now.**
 
-- **Why:** the hard parts of the agent are ours: grounded context, authorization, suggestion cards, evals and cost control. A framework would mostly duplicate what Nest, Drizzle and the activity log already do. The AI SDK is a library: it drops into a Nest service, validates structured output with Zod, reports token usage, ships mock models for tests, and streams to the frontend when the chat comes. Mastra runs on the AI SDK itself, so adopting it later stays cheap.
+- **Why:** the hard parts of the agent are ours: grounded context, authorization, suggestion cards, evals and cost control. A framework would mostly duplicate what Nest, Drizzle and the activity log already do. The AI SDK is a library: it drops into a Nest service, validates structured output with Zod, reports token usage, ships mock models for tests, and streams to the frontend when the chat comes. Mastra has its own agent loop, so adopting it would replace our model calls; the pure prompts, output schemas and planners would carry over.
+- **Reviewed 1 December 2026, unchanged for now.** Every feature is still one structured call without tools. Mastra would add its own tables outside Drizzle, a second job system next to pg-boss, its own auth and frequent breaking releases. What could change this is the chat with memory and RAG (tips about organising, as Markdown in the repo, searched with pgvector on Neon): the chat ticket starts with a one-day spike that builds the same thin slice on the AI SDK and on Mastra, and then decides. The chat will only create the same proposals as the features do; the organizer accepts them.
 - **Models in code, not in env:** each feature has its own primary model (and optionally a fallback) in `src/ai/model-catalog.ts`, because features differ in what they need. `MODEL_PRICES` there converts token usage to euro cents. Only `OPENAI_API_KEY` is configuration; without it the AI features are off and the app works without suggestions.
 
-**Mila (decided November 2026).** The agent is presented as Mila, with her picture (`frontend/public/mila_pf.png`) and her own purple colors (`--mila-*` in `globals.css`), so everything the AI proposes is recognisable at a glance. Her building blocks are in `frontend/src/components/mila`: MilaPanel, MilaSuggestion, MilaBubble (her questions), MilaThinking, MilaBadge and MilaAvatar, plus the `mila` and `mila-soft` button variants. Use them wherever AI shows up in the app. The prompts speak as Mila.
+**Mila (decided November 2026).** The agent is presented as Mila, with her picture (`frontend/public/mila_pf.png`) and her own purple colors (`--mila-*` in `globals.css`), so everything the AI proposes is recognisable at a glance. Her building blocks are in `frontend/src/components/mila`: MilaBar (with a live status), MilaAskDialog, MilaInput, MilaProposal (the dashed surface), MilaDecisionButtons, MilaHint, MilaAddAll, MilaPanel, MilaBubble (her questions), MilaThinking, MilaBadge and MilaAvatar, plus the `mila` and `mila-soft` button variants. Use them wherever AI shows up in the app. The prompts speak as Mila.
+
+**The same everywhere (decided 1 December 2026):**
+
+- **Where:** her bar above the content, her proposals in place (list, board, table or timeline), dashed and with the badge "Voorstel van {name}". No side panel and no checkboxes to select.
+- **Words and icons:** Plus "Toevoegen" for something new, Check "Overnemen" for a change to something that exists, Pencil "Bewerken en toevoegen" (a dialog), X "Niet nodig", and "Alles toevoegen (n)" in the bar. No success toast: the item appearing in place is the feedback.
+- **Voice:** she speaks in the first person, and her name always comes from `{name}`. Help text without her picture next to it is neutral.
+- **Archived events:** she isn't shown at all, and the backend refuses every request to her and every accept with a 409.
+- **Code:** the shared hooks are in `features/ai`, each page's own part in `features/{tasks,planning,budget,promotion}/mila`.
 
 **Mila helps with tasks in two ways (November 2026):**
 
 - **"Zoek ontbrekende taken":** a task-suggestion run in the background. Mila compares the event with last year and with events like it, and her suggestions are decided on one by one.
 - **"Help me taken maken":** the organizer types or pastes their own list. Mila turns it into tasks while they wait (`task_drafting`, `POST /events/:id/ai/task-drafts`): titles, deadlines resolved from "tegen 1 dec", members matched by name, and tasks that already exist flagged. The organizer checks and edits them in the dialog, and nothing is created until they click "Maak N taken aan". The created tasks carry the drafting run as their source in the activity log.
-- **On the task page** Mila is one line above the board (`MilaBar`), and her suggestions open in a side panel, so the board stays first. **On the overview** she speaks inside the cards, at most one highlighted hint at a time, and opens in full from "Vraag Mila" (§7.2).
+- **On the task page** Mila is one line above the board (`MilaBar`), and her suggested tasks stand in the list and in the board's first column as dashed proposals; her questions and event fields are cards above it. **On the overview** she speaks inside the cards, at most one highlighted hint at a time, and opens in full from "Vraag Mila" (§7.2).
 
 How the agent works (`backend/src/ai`):
 
 - **Runs.** Every AI action is a run (`ai_run`), queued as a pg-boss job and done in the background.
-  - Triggers: creating an event (in its transaction), answering a question, or the organizer pressing "Stel taken voor".
-  - An event never has two unfinished runs of the same feature.
+  - Triggers: creating an event (in its transaction), answering a question, or the organizer asking ("Zoek ontbrekende taken").
+  - An event never has two unfinished runs of the same feature. Asking the same again returns the one that is busy; asking something else answers 409 (`run_busy`).
+  - Exactly one worker claims a run. A run whose worker stopped is taken over by the job's retry, and the worker that lost it can't save anything any more. One that is unfinished for 30 minutes counts as lost (checked every 10 minutes and at the next request).
+  - A failed run says why (`failure_reason`): `cap_reached`, `unavailable` or `failed`. A run nobody asked for stops at 80% of the cap and isn't reported on the page.
+  - The result and the run's success are saved in one transaction. A question answered during a task-suggestion run queues another one, since its prompt didn't have the answer.
+  - Drafting (`task_drafting`, `rule_drafting`) runs while the organizer waits, as a run without a job.
   - The page learns that a run started or ended through Server-Sent Events (`GET /events/:id/ai/stream`). Next.js proxies that stream (`app/api/events/[eventId]/ai/stream`), so Nest stays private. Postgres LISTEN/NOTIFY carries the updates between backend instances.
+- **One shape per feature.** Each feature has its own folder with a thin controller and service, `*.api-schemas.ts` (HTTP), `*.output-schema.ts` (what the model returns) and pure context, prompt and plan files. A queued feature adds a `FeatureRunner` (`load`, one `generate`, `persist`); `AiRunExecutor` does what is the same for all. Asking is `POST /events/:id/ai/<feature>`, accepting is under `<feature>/accept…`, rejecting is shared.
 - **One call, context gathered in code.**
   - A context builder turns the event, its previous edition, its tasks, the agent's memory and earlier answers into numbered records (E, P1, T1, M1). Ids never reach the model.
   - The model returns one Zod-validated object.
@@ -1244,8 +1258,9 @@ How the agent works (`backend/src/ai`):
   - At most 3 questions are open per event.
   - A field is never overwritten.
   - Due dates are counted back from the event start.
-- **Suggestions (`ai_suggestion`).** One table for every kind: `task_suggestion`, `question`, `update_event`, and for the budget `budget_line` and `budget_insight` (§7.9).
-  - A dedup key per event means a rejected suggestion never comes back. A suggestion whose cause went away (the task was created by hand, the field was filled in) is closed as `dismissed_stale`.
+- **Suggestions (`ai_suggestion`).** One table for every kind: `task_suggestion`, `question`, `update_event`, `promo_action` (§7.11), `team_suggestion`, `shift_change`, `planning_rule` and `allocation` (§7.7.1), and `budget_line` and `budget_insight` (§7.9).
+  - Payloads are validated per kind when they are saved.
+  - A dedup key per event means a rejected suggestion doesn't come back, unless the organizer asks for it again in an instruction (budget, shifts, promotion). A suggestion whose cause went away (the task was created by hand, the field was filled in) is closed as `dismissed_stale`.
   - The agent never changes domain data. Accepting runs the normal service as the organizer, in the same transaction, and the activity log records the suggestion as the change's source (`source_type`, `source_id`).
   - Answering a question fills in the event field it is about, or else becomes a memory.
 - **Memory (`ai_memory`).** Facts that have no field on the event, at event or organization level.
@@ -1259,7 +1274,7 @@ How the agent works (`backend/src/ai`):
 - **Who.** Everything on an event needs the same rights as managing its tasks: owners, admins and the event's managers. Usage is visible to owners only.
 - **Evals.**
   - The planner and context builder have unit tests (no model).
-  - `pnpm ai:eval` runs live cases (`src/ai/evals`) against the configured models with code-based checks and a cost limit.
+  - `pnpm ai:eval` runs live cases (`src/ai/evals`) against the configured models with code-based checks and a cost limit. They use `generateStructured`, the same function as the app, so timeouts and retries are the same; each configured model is tested on its own, without falling back; `AI_EVAL_ONLY` picks the sets.
   - CI runs it only on pull requests that touch `backend/src/ai`.
   - Bump the prompt version on every prompt change.
 
@@ -1925,7 +1940,7 @@ Friendly and community-like, deliberately not the default shadcn / Linear / Noti
 - **Status colors are separate from the brand colors:** green `#2E9E5B` = done or filled, amber `#B7791F` = due soon or partly filled, red `#C2453D` = overdue or unfilled (each with a light background tint).
 - **Type:** Nunito everywhere (via `next/font`), headings at weight 800.
 - **Shape:** one radius for cards, panels, dialogs and the sidebar's menu items: `--card-radius` in `globals.css` (`rounded-card`), so they can all be rounded more or less in one place. Floating menus (dropdowns, popovers, tooltips), small tiles and selectable options keep their own rounding. Pill-shaped buttons, tabs and badges, soft shadows instead of hard borders, 44px buttons and inputs, generous padding. One primary action per screen. Tables only where they really pay off.
-- **Modals for creating and editing (decided November 2026, revised 24 November 2026):** creating something new and looking at or editing something that exists both open a centered modal (`components/ui/dialog.tsx`); side sheets were too narrow for a task's or a budget line's details. Sizes: `default` for a short create form, `md` for an edit form (a task, a budget line, a supplier, a team, a shift, a volunteer, labels), `lg` for a whole workspace (Mila, opened from the event overview). An edit modal is one scrolling column: the form, then the files, then one row with "Opslaan" on the left and the other actions (delete, …) on the right. No inline editing and no side columns in modals: every record saves the same way. The side sheet stays only for Mila's suggestions next to the task board and the mobile sidebar.
+- **Modals for creating and editing (decided November 2026, revised 24 November 2026):** creating something new and looking at or editing something that exists both open a centered modal (`components/ui/dialog.tsx`); side sheets were too narrow for a task's or a budget line's details. Sizes: `default` for a short create form, `md` for an edit form (a task, a budget line, a supplier, a team, a shift, a volunteer, labels), `lg` for a whole workspace (Mila, opened from the event overview). An edit modal is one scrolling column: the form, then the files, then one row with "Opslaan" on the left and the other actions (delete, …) on the right. No inline editing and no side columns in modals: every record saves the same way. The side sheet stays only for the mobile sidebar; Mila's suggestions stand in place (§11).
 - **Icons:** Lucide, placed in soft colored circles for empty states, dashboard cards and section headers. No custom illustrations in the MVP.
 - **Public volunteer pages:** same tokens, lighter feel. A colored header with soft circles and the form on a rounded sheet, large touch targets, a coral submit button.
 - Reference prototype: https://claude.ai/artifact/VNcfaPKRXKhxBER4zfvJ6a (variant A).
