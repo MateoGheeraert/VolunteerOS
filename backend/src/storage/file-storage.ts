@@ -2,6 +2,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  NoSuchKey,
   NotFound,
   PutObjectCommand,
   S3Client,
@@ -40,7 +41,8 @@ export class FileStorageUnavailableError extends Error {
 
 /**
  * Where uploaded files live. Browsers never send files through Nest: they get a short-lived
- * signed URL and talk to the storage directly. Chosen by the R2_* variables (see storage.module).
+ * signed URL and talk to the storage directly. Nest itself only reads the documents Mila reads.
+ * Chosen by the R2_* variables (see storage.module).
  */
 export abstract class FileStorage {
   /** False when storage isn't configured; every other method then throws. */
@@ -51,6 +53,8 @@ export abstract class FileStorage {
   abstract createDownloadUrl(request: DownloadUrlRequest): Promise<string>;
   /** The object as stored, or null when nothing was uploaded under the key. */
   abstract stat(key: string): Promise<StoredObject | null>;
+  /** The contents, whole in memory, or null when there is nothing under the key. */
+  abstract read(key: string): Promise<Uint8Array | null>;
   /** Removes the object; removing a missing one is fine. */
   abstract delete(key: string): Promise<void>;
 }
@@ -65,6 +69,9 @@ export class DisabledFileStorage extends FileStorage {
     throw new FileStorageUnavailableError();
   }
   stat(): Promise<StoredObject | null> {
+    throw new FileStorageUnavailableError();
+  }
+  read(): Promise<Uint8Array | null> {
     throw new FileStorageUnavailableError();
   }
   delete(): Promise<void> {
@@ -130,6 +137,18 @@ export class S3FileStorage extends FileStorage {
     } catch (error) {
       if (error instanceof NotFound) return null;
       if (isStatus(error, 404)) return null;
+      throw error;
+    }
+  }
+
+  async read(key: string): Promise<Uint8Array | null> {
+    try {
+      const object = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      return (await object.Body?.transformToByteArray()) ?? null;
+    } catch (error) {
+      if (error instanceof NoSuchKey || isStatus(error, 404)) return null;
       throw error;
     }
   }

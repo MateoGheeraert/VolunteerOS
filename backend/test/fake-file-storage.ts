@@ -12,6 +12,8 @@ import {
 export class FakeFileStorage extends FileStorage {
   enabled = true;
   readonly objects = new Map<string, StoredObject>();
+  /** What `read` gives, for tests where the contents matter. */
+  readonly contents = new Map<string, Uint8Array>();
   readonly uploads: UploadUrlRequest[] = [];
   readonly downloads: DownloadUrlRequest[] = [];
   readonly deleted: string[] = [];
@@ -30,8 +32,13 @@ export class FakeFileStorage extends FileStorage {
     return Promise.resolve(this.objects.get(key) ?? null);
   }
 
+  read(key: string): Promise<Uint8Array | null> {
+    return Promise.resolve(this.contents.get(key) ?? null);
+  }
+
   delete(key: string): Promise<void> {
     this.objects.delete(key);
+    this.contents.delete(key);
     this.deleted.push(key);
     return Promise.resolve();
   }
@@ -48,6 +55,7 @@ export class FakeFileStorage extends FileStorage {
   reset(): void {
     this.enabled = true;
     this.objects.clear();
+    this.contents.clear();
     this.uploads.length = 0;
     this.downloads.length = 0;
     this.deleted.length = 0;
