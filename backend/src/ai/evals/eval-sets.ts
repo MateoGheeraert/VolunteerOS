@@ -1,0 +1,275 @@
+import { AI_EVENT_FIELDS } from '../ai.types.js';
+import { buildBudgetReviewContext } from '../budget-review/budget-review.context.js';
+import { budgetReviewOutputSchema } from '../budget-review/budget-review.output-schema.js';
+import { planBudgetReview } from '../budget-review/budget-review.plan.js';
+import {
+  BUDGET_REVIEW_PROMPT_VERSION,
+  budgetReviewPrompt,
+} from '../budget-review/budget-review.prompt.js';
+import { buildPromotionPlanContext } from '../promotion-plan/promotion-plan.context.js';
+import { promotionPlanOutputSchema } from '../promotion-plan/promotion-plan.output-schema.js';
+import { planPromotionActions } from '../promotion-plan/promotion-plan.plan.js';
+import {
+  PROMOTION_PLAN_PROMPT_VERSION,
+  promotionPlanPrompt,
+} from '../promotion-plan/promotion-plan.prompt.js';
+import { buildNotesContext, buildRuleTextContext } from '../rule-drafts/rule-drafts.context.js';
+import {
+  notesOutputSchema,
+  ruleTextOutputSchema,
+} from '../rule-drafts/rule-drafts.output-schema.js';
+import { planNoteRules, planRuleText } from '../rule-drafts/rule-drafts.plan.js';
+import {
+  NOTES_PROMPT_VERSION,
+  NOTES_SYSTEM,
+  RULE_TEXT_PROMPT_VERSION,
+  RULE_TEXT_SYSTEM,
+} from '../rule-drafts/rule-drafts.prompt.js';
+import { buildShiftSuggestionContext } from '../shift-suggestions/shift-suggestions.context.js';
+import { shiftSuggestionOutputSchema } from '../shift-suggestions/shift-suggestions.output-schema.js';
+import { planShiftSuggestions } from '../shift-suggestions/shift-suggestions.plan.js';
+import {
+  SHIFT_SUGGESTIONS_PROMPT_VERSION,
+  shiftSuggestionsPrompt,
+} from '../shift-suggestions/shift-suggestions.prompt.js';
+import { buildTaskDraftContext } from '../task-drafts/task-drafts.context.js';
+import { taskDraftOutputSchema } from '../task-drafts/task-drafts.output-schema.js';
+import { planTaskDrafts } from '../task-drafts/task-drafts.plan.js';
+import {
+  TASK_DRAFTS_PROMPT_VERSION,
+  TASK_DRAFTS_SYSTEM,
+} from '../task-drafts/task-drafts.prompt.js';
+import { buildTaskSuggestionContext } from '../task-suggestions/task-suggestions.context.js';
+import { taskSuggestionOutputSchema } from '../task-suggestions/task-suggestions.output-schema.js';
+import { planTaskSuggestions } from '../task-suggestions/task-suggestions.plan.js';
+import {
+  TASK_SUGGESTIONS_PROMPT_VERSION,
+  TASK_SUGGESTIONS_SYSTEM,
+} from '../task-suggestions/task-suggestions.prompt.js';
+import { BUDGET_REVIEW_CASES } from './budget-review.fixtures.js';
+import { evalCase, showDropped, type EvalHarness } from './eval-harness.js';
+import { NOTES_CASES, RULE_TEXT_CASES, SHIFT_SUGGESTION_CASES } from './planning.fixtures.js';
+import {
+  differentPicks,
+  FAMILY_DAY,
+  preparePromotionCase,
+  PROMOTION_PLAN_CASES,
+  STUDENT_PARTY,
+} from './promotion-plan.fixtures.js';
+import { TASK_DRAFT_CASES } from './task-drafts.fixtures.js';
+import { TASK_SUGGESTION_CASES } from './task-suggestions.fixtures.js';
+
+/** Every prompt's cases; the harness leaves out the features that weren't asked for. */
+export async function runEvalSets(evals: EvalHarness): Promise<void> {
+  await taskSuggestions(evals);
+  await taskDrafts(evals);
+  await promotionPlans(evals);
+  await shiftSuggestions(evals);
+  await ruleTexts(evals);
+  await notes(evals);
+  await budgetReviews(evals);
+}
+
+const taskSuggestions = (evals: EvalHarness) =>
+  evals.run(
+    'task_suggestions',
+    TASK_SUGGESTIONS_PROMPT_VERSION,
+    TASK_SUGGESTION_CASES.map(({ name, input, checks }) => {
+      const { prompt, refs } = buildTaskSuggestionContext(input);
+      return evalCase({
+        name,
+        checks,
+        schema: taskSuggestionOutputSchema,
+        system: TASK_SUGGESTIONS_SYSTEM,
+        prompt,
+        plan: (output) =>
+          planTaskSuggestions(output, refs, {
+            eventStartDate: input.event.startDate,
+            today: input.today,
+            existingTaskTitles: input.currentTasks.map((task) => task.title),
+            emptyEventFields: AI_EVENT_FIELDS.filter((field) => input.event[field] === null),
+            openQuestionCount: 0,
+            openTaskKeys: new Set(),
+            existingMemoryContents: input.memories.map((memory) => memory.content),
+          }),
+        show: (plan) => [
+          `tasks: ${plan.suggestions
+            .filter((s) => s.kind === 'task_suggestion')
+            .map((s) => s.title)
+            .join(' | ')}`,
+          ...showDropped(plan.dropped),
+        ],
+      });
+    }),
+  );
+
+const taskDrafts = (evals: EvalHarness) =>
+  evals.run(
+    'task_drafting',
+    TASK_DRAFTS_PROMPT_VERSION,
+    TASK_DRAFT_CASES.map(({ name, input, checks }) => {
+      const { prompt, memberRefs } = buildTaskDraftContext(input);
+      return evalCase({
+        name,
+        checks,
+        schema: taskDraftOutputSchema,
+        system: TASK_DRAFTS_SYSTEM,
+        prompt,
+        plan: (output) =>
+          planTaskDrafts(output, memberRefs, {
+            existingTaskTitles: input.currentTasks.map((task) => task.title),
+          }).tasks,
+        show: (tasks) => [`tasks: ${JSON.stringify(tasks)}`],
+      });
+    }),
+  );
+
+async function promotionPlans(evals: EvalHarness): Promise<void> {
+  const plans = await evals.run(
+    'promotion_plan',
+    PROMOTION_PLAN_PROMPT_VERSION,
+    PROMOTION_PLAN_CASES.map((testCase) => {
+      const { input, state } = preparePromotionCase(testCase);
+      const { prompt, refs, catalogRefs } = buildPromotionPlanContext(input);
+      return evalCase({
+        name: testCase.name,
+        checks: testCase.checks.map(({ name, pass }) => ({
+          name,
+          pass: (plan: Parameters<typeof pass>[0]) => pass(plan, state),
+        })),
+        schema: promotionPlanOutputSchema,
+        system: promotionPlanPrompt(Boolean(input.instruction)).system,
+        prompt,
+        plan: (output) => planPromotionActions(output, refs, catalogRefs, state),
+        show: (plan) => [
+          ...plan.suggestions.map(({ title, payload }) => {
+            const { catalogKey, weeksBefore, estimatedCostCents } = payload;
+            return `- ${title} [${catalogKey ?? 'vorige editie'}] ${weeksBefore} wk · €${estimatedCostCents / 100}`;
+          }),
+          ...showDropped(plan.dropped),
+        ],
+      });
+    }),
+  );
+  for (const [model, ofModel] of plans) {
+    const students = ofModel.get(STUDENT_PARTY);
+    const families = ofModel.get(FAMILY_DAY);
+    if (students && families) {
+      evals.check(
+        model,
+        'different catalogue picks for students and families',
+        differentPicks(students, families),
+      );
+    }
+  }
+}
+
+const shiftSuggestions = (evals: EvalHarness) =>
+  evals.run(
+    'shift_suggestions',
+    SHIFT_SUGGESTIONS_PROMPT_VERSION,
+    SHIFT_SUGGESTION_CASES.map(({ name, input, checks }) => {
+      const context = buildShiftSuggestionContext(input);
+      const { event, currentTeams } = input;
+      return evalCase({
+        name,
+        checks,
+        schema: shiftSuggestionOutputSchema,
+        system: shiftSuggestionsPrompt(Boolean(input.instruction)).system,
+        prompt: context.prompt,
+        plan: (output) =>
+          planShiftSuggestions(output, context.refs, {
+            window: { startsAt: event.windowStartsAt, endsAt: event.windowEndsAt },
+            existingTeamNames: currentTeams.map((t) => t.name),
+            teamRefs: context.teamRefs,
+            shiftRefs: context.shiftRefs,
+          }),
+        show: (plan) => [
+          `cards: ${plan.cards
+            .map((card) =>
+              'shifts' in card.payload
+                ? `${card.title} [${card.payload.shifts.map((s) => `${s.startsAt.slice(11, 16)}Z×${s.capacity}`).join(', ')}]`
+                : card.title,
+            )
+            .join(' | ')}`,
+          ...showDropped(plan.dropped),
+        ],
+      });
+    }),
+  );
+
+const ruleTexts = (evals: EvalHarness) =>
+  evals.run(
+    'rule_drafting',
+    RULE_TEXT_PROMPT_VERSION,
+    RULE_TEXT_CASES.map(({ name, input, checks }) => {
+      const context = buildRuleTextContext(input);
+      return evalCase({
+        name,
+        checks,
+        schema: ruleTextOutputSchema,
+        system: RULE_TEXT_SYSTEM,
+        prompt: context.prompt,
+        plan: (output) => planRuleText(output, context),
+        show: (plan) => [
+          `rules: ${JSON.stringify(plan.rules.map((r) => [r.kind, r.person.name, r.other?.name, r.teamName, r.maxShifts, r.time]))} unknown: ${plan.unknownNames.join(', ')}`,
+        ],
+      });
+    }),
+  );
+
+const notes = (evals: EvalHarness) =>
+  evals.run(
+    'allocation',
+    NOTES_PROMPT_VERSION,
+    NOTES_CASES.map(({ name, input, checks }) => {
+      const context = buildNotesContext(input);
+      return evalCase({
+        name,
+        checks,
+        schema: notesOutputSchema,
+        system: NOTES_SYSTEM,
+        prompt: context.prompt,
+        plan: (output) =>
+          planNoteRules(output, context, {
+            existingRuleKeys: new Set(),
+            decidedCards: new Map(),
+            openKeys: new Set(),
+          }),
+        show: (plan) => [`cards: ${plan.cards.map((card) => card.title).join(' | ')}`],
+      });
+    }),
+  );
+
+const budgetReviews = (evals: EvalHarness) =>
+  evals.run(
+    'budget_review',
+    BUDGET_REVIEW_PROMPT_VERSION,
+    BUDGET_REVIEW_CASES.map(({ name, input, checks }) => {
+      const { prompt, refs, records, insight } = buildBudgetReviewContext(input);
+      return evalCase({
+        name,
+        checks,
+        schema: budgetReviewOutputSchema,
+        system: budgetReviewPrompt(Boolean(input.instruction)).system,
+        prompt,
+        plan: (output) =>
+          planBudgetReview(output, refs, records, insight, {
+            existingTitles: input.currentLines.map((line) => line.title),
+            labelIdsByName: new Map(),
+            previousEditionName: input.previousEdition?.name ?? null,
+            previousAttendance: input.previousEdition?.actualAttendance ?? null,
+            expectedAttendance: input.event.expectedAttendance,
+          }),
+        show: (plan) => [
+          ...plan.lines.map(({ title, payload }) => {
+            const { estimate } = payload;
+            const amount = estimate ? `${estimate.basis} ${estimate.cents / 100}` : 'no amount';
+            return `- ${payload.type} ${title} (${payload.origin}, ${amount})`;
+          }),
+          `insight: ${plan.insight.title} ${plan.insight.explanation}`,
+          ...showDropped(plan.dropped),
+        ],
+      });
+    }),
+  );

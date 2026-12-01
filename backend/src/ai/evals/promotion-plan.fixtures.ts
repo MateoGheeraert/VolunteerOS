@@ -80,7 +80,8 @@ export function preparePromotionCase(testCase: PromotionEvalCase): {
       availableCents: budget.availableCents,
       cheapMaxCents: CHEAP_ACTION_MAX_CENTS,
       existingTaskTitles: currentPromotionTasks.map((task) => task.title),
-      decidedKeys: new Set(),
+      acceptedKeys: new Set(),
+      rejectedKeys: new Set(),
     },
   };
 }
