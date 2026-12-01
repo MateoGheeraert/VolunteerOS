@@ -281,6 +281,20 @@ describe('promotion plan', () => {
     expect(links.map((link) => link.labelId)).toEqual([existing.body.id]);
   });
 
+  it('creates no Promotie label when the accept fails', async () => {
+    const res = await admin.post(url('ai/promotion-plan/accept'), {
+      items: [
+        {
+          suggestionId: '00000000-0000-4000-8000-000000000000',
+          task: { title: 'Affiches' },
+          addBudgetLine: false,
+        },
+      ],
+    });
+    expect(res.status).toBe(404);
+    expect(await t.db.select().from(label).where(eq(label.eventId, eventId))).toEqual([]);
+  });
+
   it('accepts an action only once, and only for managers', async () => {
     const suggestion = await seedSuggestion();
     const body = {

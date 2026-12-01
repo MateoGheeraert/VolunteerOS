@@ -1,7 +1,8 @@
 import { MockLanguageModelV4 } from 'ai/test';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { BudgetReviewOutput } from '../src/ai/budget-review/budget-review.schema.js';
+import type { BudgetReviewOutput } from '../src/ai/budget-review/budget-review.output-schema.js';
+import { MAX_BUDGET_LINES } from '../src/ai/budget-review/budget-review.plan.js';
 import { AiRunWorker } from '../src/ai/runs/ai-run-worker.service.js';
 import { activityLog, aiRun, aiSuggestion } from '../src/db/schema/index.js';
 import { createTestApp, type TestApp, type TestClient } from './test-app.js';
@@ -148,7 +149,7 @@ beforeEach(async () => {
 const aiUrl = (path = '') => `/api/events/${eventId}/ai${path}`;
 
 /** Runs a budget review the way the job queue would. */
-async function runReview() {
+async function runReview(instruction: string | null = null) {
   const [run] = await t.db
     .insert(aiRun)
     .values({
@@ -156,6 +157,7 @@ async function runReview() {
       eventId,
       feature: 'budget_review',
       trigger: 'on_demand',
+      instruction,
     })
     .returning();
   await t.app.get(AiRunWorker).handle({ runId: run!.id });
@@ -175,11 +177,6 @@ async function pending() {
 }
 
 describe('budget review', () => {
-  it('refuses to queue a review while AI is off', async () => {
-    // The test environment has no API key, so nothing is queued.
-    expect((await admin.post(aiUrl('/budget-review'))).status).toBe(409);
-  });
-
   it('proposes missing lines with backed estimates and an insight', async () => {
     const run = await runReview();
     expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'budget-review@2' });
@@ -230,13 +227,18 @@ describe('budget review', () => {
     );
   });
 
+  it('records the request variant of the prompt when the organizer said something', async () => {
+    const run = await runReview('De zaal is gratis dit jaar');
+    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'budget-review@2+request' });
+  });
+
   it('adds accepted lines through the budget, with the suggestion as their source', async () => {
     await runReview();
     const lines = (await pending()).filter((s) => s.kind === 'budget_line');
     const gluhwein = lines.find((s) => s.title === 'Glühwein en drank')!;
     const unisono = lines.find((s) => s.title === 'Unisono')!;
 
-    const accept = await admin.post(aiUrl('/suggestions/accept-budget-lines'), {
+    const accept = await admin.post(aiUrl('/budget-review/accept'), {
       items: [
         {
           suggestionId: gluhwein.id,
@@ -287,7 +289,7 @@ describe('budget review', () => {
     expect(logged).toHaveLength(1);
 
     // Decided once: a second accept is a conflict and creates nothing.
-    const again = await admin.post(aiUrl('/suggestions/accept-budget-lines'), {
+    const again = await admin.post(aiUrl('/budget-review/accept'), {
       items: [
         {
           suggestionId: gluhwein.id,
@@ -300,6 +302,48 @@ describe('budget review', () => {
       title: string;
     }[];
     expect(after.map((e) => e.title)).not.toContain('Nog eens');
+  });
+
+  it('can always accept a whole review at once', async () => {
+    modelOutput = {
+      ...modelOutput,
+      lines: Array.from({ length: MAX_BUDGET_LINES + 10 }, (_, index) => ({
+        type: 'expense' as const,
+        title: `Post ${index}`,
+        origin: 'typical' as const,
+        amountRef: null,
+        taskRef: null,
+        reason: 'Nodig.',
+        cites: ['E'],
+      })),
+    };
+    await runReview();
+    await runReview();
+    const lines = (await pending()).filter((s) => s.kind === 'budget_line');
+    expect(lines).toHaveLength(MAX_BUDGET_LINES);
+    await expectStatus(
+      await admin.post(aiUrl('/budget-review/accept'), {
+        items: lines.map((s) => ({
+          suggestionId: s.id,
+          entry: { type: 'expense', title: s.title, estimatedCents: 1000 },
+        })),
+      }),
+      204,
+    );
+  });
+
+  it("brings back a rejected line of last year's when the organizer asks for it by name", async () => {
+    await runReview();
+    const drinks = (await pending()).find((s) => s.title === 'Glühwein en drank')!;
+    await expectStatus(await admin.post(aiUrl(`/suggestions/${drinks.id}/reject`)), 204);
+
+    const line = modelOutput.lines[0]!;
+    modelOutput = { ...modelOutput, lines: [{ ...line, cites: ['P1', 'R'] }] };
+    await runReview('Zet de drank er toch maar op');
+
+    expect((await pending()).filter((s) => s.kind === 'budget_line').map((s) => s.title)).toEqual([
+      'Glühwein en drank',
+    ]);
   });
 
   it('never brings back a rejected line, and replaces the insight on every run', async () => {

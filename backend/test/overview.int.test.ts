@@ -28,6 +28,8 @@ beforeEach(async () => {
   adminId = (await admin.signUp('Ada Admin', 'ada@example.com')).id;
   orgId = (await admin.createOrganization('KLJ Merkem')).id;
   eventId = (await admin.createEvent({ startsAt: at(0), endsAt: at(9) })).id;
+  // As if the event was made before Mila was there: she isn't looking for tasks right now.
+  await t.clearRuns();
 });
 
 const url = (path: string) => `/api/events/${eventId}/${path}`;
@@ -62,6 +64,12 @@ describe('event overview', () => {
           { key: 'tasks.setup', card: 'tasks', fingerprint: 'empty', highlighted: true },
           { key: 'budget.setup', card: 'budget', fingerprint: 'empty', highlighted: true },
           { key: 'planning.setup', card: 'planning', fingerprint: 'empty', highlighted: true },
+          {
+            key: 'promotion.audience',
+            card: 'promotion',
+            fingerprint: 'no_audience',
+            highlighted: true,
+          },
         ],
       },
     });
@@ -128,10 +136,12 @@ describe('event overview', () => {
       income: { estimated: 80000, actual: 0 },
       result: { estimated: 20000, actual: -42000 },
     });
-    // Tasks exist and Mila never looked for missing ones; places are open and people wait.
+    // Tasks exist and Mila never looked for missing ones; places are open and people wait; there
+    // is no Publiek yet.
     expect(body.mila.hints.map((hint: { key: string }) => hint.key)).toEqual([
       'tasks.find_missing',
       'planning.allocate',
+      'promotion.audience',
     ]);
   });
 

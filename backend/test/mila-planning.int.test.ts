@@ -1,5 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MAX_CARDS_PER_RUN } from '../src/ai/shift-suggestions/shift-suggestions.plan.js';
 import { AiRunWorker } from '../src/ai/runs/ai-run-worker.service.js';
 import { activityLog, aiRun, type AiFeature } from '../src/db/schema/index.js';
 import { createTestApp, type ModelCall, type TestApp, type TestClient } from './test-app.js';
@@ -20,7 +21,9 @@ beforeAll(async () => {
       calls.push(call);
       if (call.system.includes('Propose the teams and shifts')) return answers.shifts;
       if (call.system.includes('An organizer tells you')) return answers.ruleText;
-      if (call.system.includes('Read the notes')) return answers.notes;
+      if (call.system.includes('Read the notes')) {
+        return typeof answers.notes === 'function' ? answers.notes() : answers.notes;
+      }
       throw new Error('unexpected prompt');
     },
   });
@@ -106,10 +109,10 @@ const suggestions = async (kind?: string) =>
   );
 
 /** Processes a run as the queue would. */
-async function runMila(feature: AiFeature) {
+async function runMila(feature: AiFeature, instruction: string | null = null) {
   const [run] = await t.db
     .insert(aiRun)
-    .values({ organizationId: orgId, eventId, feature, trigger: 'on_demand' })
+    .values({ organizationId: orgId, eventId, feature, trigger: 'on_demand', instruction })
     .returning();
   await t.app.get(AiRunWorker).handle({ runId: run!.id });
   const [done] = await t.db.select().from(aiRun).where(eq(aiRun.id, run!.id));
@@ -334,7 +337,7 @@ describe('"Vertel Mila iets over de planning"', () => {
       }[];
       unknownNames: string[];
     }>(
-      admin.post(url('ai/planning/rule-drafts'), {
+      admin.post(url('ai/rule-drafts'), {
         text: 'Jan niet aan de bar. Karel maar 1 shift. Zoë moet om 22u weg.',
       }),
       200,
@@ -351,7 +354,7 @@ describe('"Vertel Mila iets over de planning"', () => {
     expect(await ok<unknown[]>(admin.get(url('planning-rules')), 200)).toEqual([]);
     const chosen = jan!.person.candidates.find((c) => c.name === 'Jan Peeters')!.volunteerId;
     await ok(
-      admin.post(url(`ai/planning/rule-drafts/${draft.runId}/rules`), {
+      admin.post(url(`ai/rule-drafts/${draft.runId}/rules`), {
         rules: [
           { kind: 'not_team', scope: 'organization', volunteerId: chosen, teamName: 'Bar' },
           {
@@ -436,7 +439,7 @@ describe('"Stel teams en shiften voor"', () => {
 
     // Edited: another name, only the first shift, one more person.
     await ok(
-      admin.post(url('ai/planning/suggestions/accept-teams'), {
+      admin.post(url('ai/shift-suggestions/accept-teams'), {
         items: [
           {
             suggestionId: team!.id,
@@ -452,7 +455,9 @@ describe('"Stel teams en shiften voor"', () => {
       204,
     );
     await ok(
-      admin.post(url(`ai/planning/suggestions/${change!.id}/accept-shift-change`), { capacity: 5 }),
+      admin.post(url('ai/shift-suggestions/accept-changes'), {
+        items: [{ suggestionId: change!.id, capacity: 5 }],
+      }),
       204,
     );
 
@@ -463,6 +468,137 @@ describe('"Stel teams en shiften voor"', () => {
     expect(await suggestions()).toEqual([]);
     const created = await logOf('team');
     expect(created.at(-1)).toMatchObject({ sourceType: 'ai_suggestion', sourceId: team!.id });
+  });
+
+  it('can always accept every card at once: the teams, and the changes', async () => {
+    const bar = await createTeam('Bar');
+    const shifts = [];
+    for (let hour = 14; hour < 23; hour++) {
+      shifts.push(await createShift(bar.id, `${hour}:00`, `${hour}:30`, 2));
+    }
+    const change = (index: number) => ({
+      team: 'T1',
+      type: 'capacity',
+      shift: `S${index + 1}`,
+      day: null,
+      start: null,
+      end: null,
+      capacity: 5,
+      reason: '800 bezoekers.',
+      cites: ['E'],
+    });
+    const team = (index: number) => ({
+      name: `Team ${index}`,
+      description: null,
+      meetingPoint: null,
+      shifts: [{ day: '2026-12-12', start: '14:00', end: '18:00', capacity: 2 }],
+      reason: 'Nodig.',
+      cites: ['E'],
+    });
+    // Only changes, then as many teams as she is allowed.
+    answers.shifts = { newTeams: [], changes: shifts.map((_, index) => change(index)) };
+    await runMila('shift_suggestions');
+    const changes = await suggestions('shift_change');
+    expect(changes).toHaveLength(shifts.length);
+    await ok(
+      admin.post(url('ai/shift-suggestions/accept-changes'), {
+        items: changes.map((card) => ({ suggestionId: card.id })),
+      }),
+      204,
+    );
+    const barNow = (await board()).shifts.filter((s) => s.teamId === bar.id);
+    expect(barNow.map((s) => s.capacity)).toEqual(shifts.map(() => 5));
+
+    answers.shifts = {
+      newTeams: Array.from({ length: MAX_CARDS_PER_RUN + 4 }, (_, index) => team(index)),
+      changes: [],
+    };
+    await runMila('shift_suggestions');
+    const teams = await suggestions('team_suggestion');
+    expect(teams).toHaveLength(MAX_CARDS_PER_RUN);
+    await ok(
+      admin.post(url('ai/shift-suggestions/accept-teams'), {
+        items: teams.map((card) => ({
+          suggestionId: card.id,
+          team: { name: card.title },
+          shifts: card.payload.shifts,
+        })),
+      }),
+      204,
+    );
+    expect((await board()).teams).toHaveLength(1 + MAX_CARDS_PER_RUN);
+  });
+
+  it('closes the cards whose cause went away, so they never hold up the others', async () => {
+    const bar = await createTeam('Bar');
+    const toilets = await createTeam('Toiletten');
+    const gone = await createShift(bar.id, '14:00', '16:00', 2);
+    const changed = await createShift(bar.id, '16:00', '18:00', 2);
+    const kept = await createShift(bar.id, '18:00', '20:00', 2);
+    const capacity = (shift: string) => ({
+      team: 'T1',
+      type: 'capacity',
+      shift,
+      day: null,
+      start: null,
+      end: null,
+      capacity: 5,
+      reason: '800 bezoekers.',
+      cites: ['E'],
+    });
+    answers.shifts = {
+      newTeams: [
+        {
+          name: 'Kassa',
+          description: null,
+          meetingPoint: null,
+          shifts: [{ day: '2026-12-12', start: '14:00', end: '18:00', capacity: 2 }],
+          reason: 'Nodig.',
+          cites: ['E'],
+        },
+      ],
+      changes: [
+        capacity('S1'),
+        capacity('S2'),
+        capacity('S3'),
+        {
+          ...capacity('S1'),
+          team: 'T2',
+          type: 'add_shift',
+          shift: null,
+          day: '2026-12-12',
+          start: '15:00',
+          end: '17:00',
+        },
+      ],
+    };
+    await runMila('shift_suggestions');
+    expect(await suggestions('shift_change')).toHaveLength(4);
+
+    await ok(admin.delete(url(`shifts/${gone.id}`)), 204);
+    await ok(admin.patch(url(`shifts/${changed.id}`), { capacity: 5 }), 200);
+    await ok(admin.delete(url(`teams/${toilets.id}`)), 204);
+    await createTeam('kassa');
+
+    expect(await suggestions('team_suggestion')).toEqual([]);
+    const left = await suggestions('shift_change');
+    expect(left.map((card) => card.payload['shiftId'])).toEqual([kept.id]);
+    await ok(
+      admin.post(url('ai/shift-suggestions/accept-changes'), {
+        items: left.map((card) => ({ suggestionId: card.id })),
+      }),
+      204,
+    );
+  });
+
+  it('records which prompt variant ran: with or without the organizer request', async () => {
+    answers.shifts = { newTeams: [], changes: [] };
+    expect(await runMila('shift_suggestions')).toMatchObject({
+      promptVersion: 'shift-suggestions@2',
+    });
+    expect(await runMila('shift_suggestions', 'Twee shiften afwas')).toMatchObject({
+      promptVersion: 'shift-suggestions@2+request',
+    });
   });
 });
 
@@ -516,7 +652,8 @@ describe('"Laat Mila verdelen"', () => {
     );
     expect(
       await ok(
-        admin.post(url(`ai/planning/suggestions/${proposal!.id}/accept-placements`), {
+        admin.post(url('ai/allocation/accept-placements'), {
+          suggestionId: proposal!.id,
           placements: lateOnes,
         }),
         200,
@@ -531,7 +668,8 @@ describe('"Laat Mila verdelen"', () => {
 
     // Dropping the last chip settles the card: partly taken over counts as accepted.
     await ok(
-      admin.post(url(`ai/planning/suggestions/${proposal!.id}/discard-placements`), {
+      admin.post(url('ai/allocation/discard-placements'), {
+        suggestionId: proposal!.id,
         placements: left!.payload.placements,
       }),
       204,
@@ -543,8 +681,13 @@ describe('"Laat Mila verdelen"', () => {
     // Confirming the note's rule keeps it, as said by the volunteer.
     const pieter = await volunteerId('Pieter Janssens');
     await ok(
-      admin.post(url(`ai/planning/suggestions/${card!.id}/accept-rule`), {
-        rule: { kind: 'not_before', scope: 'event', volunteerId: pieter, time: '18:00' },
+      admin.post(url('ai/allocation/accept-note-rules'), {
+        items: [
+          {
+            suggestionId: card!.id,
+            rule: { kind: 'not_before', scope: 'event', volunteerId: pieter, time: '18:00' },
+          },
+        ],
       }),
       204,
     );
@@ -576,12 +719,90 @@ describe('"Laat Mila verdelen"', () => {
     );
 
     const result = await ok<{ placed: number; skipped: number }>(
-      admin.post(url(`ai/planning/suggestions/${second!.id}/accept-placements`), {
+      admin.post(url('ai/allocation/accept-placements'), {
+        suggestionId: second!.id,
         placements: second!.payload.placements,
       }),
       200,
     );
     expect(result).toEqual({ placed: 1, skipped: 2 });
+  });
+
+  it('still proposes a placement when the notes cannot be read, and says so', async () => {
+    await setUp();
+    answers.notes = () => {
+      throw new Error('model down');
+    };
+    const run = await runMila('allocation');
+    expect(run).toMatchObject({ model: 'none', promptVersion: 'none' });
+
+    expect(await suggestions('planning_rule')).toEqual([]);
+    const [proposal] = await suggestions('allocation');
+    expect(proposal!.payload).toMatchObject({ proposed: 3, rulesFromNotes: 0 });
+    expect(proposal!.explanation).toContain('notities');
+  });
+
+  it('accepts a note rule that was added by hand meanwhile, without a second copy', async () => {
+    await addVolunteer('Pieter', { notes: 'Ik kan pas na 18u.' });
+    answers.notes = {
+      rules: [{ ...noRule, note: 'N1', kind: 'not_before', time: '18:00', quote: 'pas na 18u' }],
+    };
+    await runMila('allocation');
+    const [card] = await suggestions('planning_rule');
+    const rule = {
+      kind: 'not_before',
+      scope: 'event',
+      volunteerId: await volunteerId('Pieter'),
+      time: '18:00',
+    };
+    await ok(admin.post(url('planning-rules'), rule), 204);
+
+    await ok(
+      admin.post(url('ai/allocation/accept-note-rules'), {
+        items: [{ suggestionId: card!.id, rule }],
+      }),
+      204,
+    );
+
+    expect(await suggestions('planning_rule')).toEqual([]);
+    expect(await ok<unknown[]>(admin.get(url('planning-rules')), 200)).toHaveLength(1);
+  });
+
+  it('can always accept every note rule at once, cards of earlier runs included', async () => {
+    const people = Array.from({ length: 40 }, (_, index) => `Vrijwilliger ${index}`);
+    for (const name of people) await addVolunteer(name, { notes: 'Ik kan pas na 18u.' });
+    const rules = (from: number, to: number) => ({
+      rules: people.slice(from, to).map((_, index) => ({
+        ...noRule,
+        note: `N${from + index + 1}`,
+        kind: 'not_before',
+        time: '18:00',
+        quote: 'pas na 18u',
+      })),
+    });
+    answers.notes = rules(0, 20);
+    await runMila('allocation');
+    answers.notes = rules(20, 40);
+    await runMila('allocation');
+
+    const cards = await suggestions('planning_rule');
+    expect(cards).toHaveLength(40);
+    await ok(
+      admin.post(url('ai/allocation/accept-note-rules'), {
+        items: cards.map((card) => ({
+          suggestionId: card.id,
+          rule: {
+            kind: 'not_before',
+            scope: 'event',
+            volunteerId: (card.payload['person'] as { volunteerId: string }).volunteerId,
+            time: '18:00',
+          },
+        })),
+      }),
+      204,
+    );
+    expect(await suggestions('planning_rule')).toEqual([]);
+    expect(await ok<unknown[]>(admin.get(url('planning-rules')), 200)).toHaveLength(40);
   });
 
   it('calls no model when nobody wrote a note', async () => {
@@ -590,7 +811,7 @@ describe('"Laat Mila verdelen"', () => {
     await addVolunteer('Emma Claes', { availableShiftIds: [shift.id] });
     const run = await runMila('allocation');
     expect(calls).toEqual([]);
-    expect(run.model).toBe('none');
+    expect(run).toMatchObject({ model: 'none', promptVersion: 'none' });
     expect((await suggestions('allocation'))[0]!.payload.placements).toHaveLength(1);
   });
 });
