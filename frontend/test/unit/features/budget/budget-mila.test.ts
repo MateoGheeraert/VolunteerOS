@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { AiSuggestion } from '@/api/generated/types.gen';
 import {
   budgetLineAsIsItem,
   budgetLineToForm,
+  budgetProposals,
+  pickableNow,
   type BudgetLineSuggestion,
-} from '@/features/ai/schemas';
+} from '@/features/budget/mila/schemas';
 import { budgetEntryFormSchema, toBudgetEntryBody } from '@/features/budget/schemas';
 
 const BAR = 'b5b1c1d0-0000-4000-8000-0000000000aa';
@@ -79,12 +82,14 @@ describe("Mila's budget lines", () => {
   it('can be added as proposed only with an estimate', () => {
     expect(budgetLineAsIsItem(suggestion(), [{ id: BAR }])).toEqual({
       suggestionId: 'b5b1c1d0-0000-4000-8000-000000000001',
-      type: 'expense',
-      title: 'Glühwein en drank',
-      estimatedCents: 87_000,
-      labelIds: [BAR],
-      supplierId: SUPPLIER,
-      taskId: TASK,
+      entry: {
+        type: 'expense',
+        title: 'Glühwein en drank',
+        estimatedCents: 87_000,
+        labelIds: [BAR],
+        supplierId: SUPPLIER,
+        taskId: TASK,
+      },
     });
     expect(budgetLineAsIsItem(suggestion({ estimate: null }), [])).toBeNull();
   });
@@ -92,12 +97,33 @@ describe("Mila's budget lines", () => {
   it('leaves out a supplier archived or a task deleted since the review', () => {
     const nothingPickable = { supplierIds: new Set<string>(), taskIds: new Set<string>() };
     expect(budgetLineAsIsItem(suggestion(), [{ id: BAR }], nothingPickable)).toMatchObject({
-      supplierId: null,
-      taskId: null,
+      entry: { supplierId: null, taskId: null },
     });
     expect(budgetLineToForm(suggestion(), [{ id: BAR }], nothingPickable)).toMatchObject({
       supplierId: '',
       taskId: '',
     });
+  });
+
+  it('are told apart from her insight and from other proposals', () => {
+    const line = suggestion();
+    const insight = { ...line, id: 'insight', kind: 'budget_insight' } as unknown as AiSuggestion;
+    const task = { ...line, id: 'task', kind: 'task_suggestion' } as unknown as AiSuggestion;
+    const proposals = budgetProposals([task, line, insight]);
+    expect(proposals.lines.map((s) => s.id)).toEqual([line.id]);
+    expect(proposals.insight?.id).toBe('insight');
+    expect(budgetProposals([task]).insight).toBeNull();
+  });
+
+  it('can only pick suppliers that are not archived', () => {
+    const pickable = pickableNow(
+      [
+        { id: SUPPLIER, name: 'Peeters', archived: false },
+        { id: GONE, name: 'Oud', archived: true },
+      ],
+      [{ id: TASK }],
+    );
+    expect([...pickable.supplierIds]).toEqual([SUPPLIER]);
+    expect([...pickable.taskIds]).toEqual([TASK]);
   });
 });
