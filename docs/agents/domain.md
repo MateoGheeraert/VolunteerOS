@@ -14,6 +14,7 @@ If `GLOSSARY.md` or `docs/adr/` don't exist, **proceed silently**. Don't flag th
 
     /
     ├── CLAUDE.md
+    ├── CODING_STANDARDS.md
     ├── GLOSSARY.md
     ├── docs/
     │   ├── info.md

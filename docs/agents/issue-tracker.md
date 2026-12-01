@@ -35,6 +35,10 @@ Find the board by name with `trelloSearch` (`search_boards`, "VolunteerOS"). Loo
 - **Sub-tickets**: put `Part of: <parent card URL>` at the top of the child description, and add each child's URL to a `Tickets` checklist on the parent (`trelloWriteChecklist`).
 - **Blocking**: a `**Blocked by:**` line with card URLs in the description. A card is unblocked when every card it lists is in Done or archived.
 
+## Linking code to a card
+
+The number in a card's URL slug (`.../108-p0-...`) identifies it. Put it in the branch name (`feat/108-task-suggestions`) and in commit messages (`Card 108`). A review finds its spec this way: take the card number from the commits or the branch, then list the cards (In progress first, then ToDo, Done and Backlog) and match the number in their URLs. If there is none, ask.
+
 ## Category roles
 
 The board has no `bug` / `enhancement` labels. Record the category as a `**Category:** bug` or `**Category:** enhancement` line in the description.
@@ -49,7 +53,7 @@ Create a card in Backlog in the card format above. A spec is a card too, with it
 
 ## When a skill says "fetch the relevant ticket"
 
-Read the card as in **Read a card** above. A user may give a card URL, a title or a number (`108` is the number in the card URL's slug). For a title, search the board.
+Read the card as in **Read a card** above. A user may give a card URL, a title or a number (see **Linking code to a card**). For a title, search the board.
 
 ## Wayfinding operations
 

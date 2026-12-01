@@ -2,9 +2,9 @@
 
 > AI-assisted event management for community organizations.
 >
-> **Status:** Planning / Pre-development  
+> **Status:** In development, not in use yet  
 > **Version:** 0.1  
-> **Last updated:** November 2026
+> **Last updated:** December 2026
 
 ---
 
@@ -1163,15 +1163,7 @@ Planned: emails will be sent in the name of the VolunteerOS AI agent once it has
 
 ### Background Jobs
 
-Use a durable background-job system.
-
-Potential solutions:
-
-- Trigger.dev.
-- Inngest.
-- A PostgreSQL-backed job queue.
-
-Final provider selection can be made during implementation.
+Use a durable background-job system: **pg-boss** (decision below).
 
 Required capabilities:
 
@@ -1181,9 +1173,9 @@ Required capabilities:
 - Error tracking.
 - Reliable email delivery.
 
-**Decision (November 2026): no job system yet.** The only emails are organization invitations and password resets, both sent while the user waits, and nothing runs on a schedule. They are sent inside the request, with quick retries and an idempotency key, and every send is logged in `email_delivery`. If sending fails after the retries, the request fails, so the organizer knows to try again (a failed invitation is canceled, never left pending).
+**Decision (November 2026): emails are sent inside the request.** The only emails when this was decided were organization invitations and password resets, both sent while the user waits. They are sent inside the request, with quick retries and an idempotency key, and every send is logged in `email_delivery`. If sending fails after the retries, the request fails, so the organizer knows to try again (a failed invitation is canceled, never left pending).
 
-Revisit when the first scheduled or bulk email arrives (reminders, assignment confirmations to many volunteers): pick between a Postgres-backed queue (pg-boss or Graphile Worker; no new infrastructure) and a hosted service (Trigger.dev or Inngest). The worker will call the same `EmailService.send`, so templates and the delivery log stay as they are.
+Revisit when the first scheduled or bulk email arrives (reminders, assignment confirmations to many volunteers): move those to pg-boss. The worker will call the same `EmailService.send`, so templates and the delivery log stay as they are.
 
 **Decision (November 2026): pg-boss**, for the AI agent's runs, which start on their own (an event is created, a question is answered). Chosen over Graphile Worker and the hosted services because:
 
@@ -1373,13 +1365,7 @@ backend/                 NestJS API (private, reached only via the Next.js serve
     ├── email/           EmailService (console in dev, Resend in production)
     ├── common/          health check, internal-secret middleware
     └── features/
-        ├── events/      controller → service → repository
-        ├── tasks/       (next)
-        ├── volunteers/  …
-        ├── scheduling/
-        ├── budgets/
-        ├── suppliers/
-        └── ai/
+        └── events/, …   controller → service → repository; the full layout is in backend/README.md
 frontend/                Next.js (App Router): UI + server-side calls to the backend,
                          through a client generated from backend/openapi.json
 ```
@@ -2151,10 +2137,10 @@ Avoid premature abstraction and overengineering.
 The following decisions are NOT final:
 
 - Exact hosting provider.
-- Exact background job provider (deferred until the first scheduled or bulk email; see "Background Jobs").
+- When emails move to the job queue (see "Background Jobs").
 - A platform admin role (VolunteerOS staff, above organization owners) with admin features such as an in-app log of every sent email. Until then, the React Email preview server and the `email_delivery` table serve that purpose.
 - Final authentication integration details.
-- Final AI model/provider.
+- The framework for Mila's chat: the AI SDK or Mastra, decided by the spike in the chat ticket (see "AI" in section 11).
 - Whether budget functionality needs simplification.
 - Exact scheduling algorithm.
 - Exact organization pricing.
@@ -2177,23 +2163,7 @@ The long-term vision is a platform that becomes more useful with each event an o
 
 ## 25. Instructions for AI Coding Assistants
 
-When working on this project:
-
-1. Read this document before proposing major architectural or product changes.
-2. Respect the P0/P1/P2 priorities.
-3. Do not implement unrequested features.
-4. Prefer straightforward, production-appropriate solutions.
-5. Use the agreed technology stack unless a change is justified.
-6. Separate application logic, data access, and AI services.
-7. Enforce authorization on the server.
-8. Never assume that client-side validation is sufficient.
-9. Protect volunteer personal information.
-10. Ensure that background jobs are retryable and idempotent.
-11. Write tests for important business rules.
-12. Keep user interfaces simple and intuitive.
-13. Ask for a product decision when requirements materially conflict.
-14. Update this document when a major product decision changes.
-15. Avoid treating future features as MVP requirements.
+The working rules are in `CLAUDE.md` and the rules a review checks in `CODING_STANDARDS.md`, both at the repository root.
 
 ### Current Development Objective
 

@@ -72,24 +72,25 @@ OpenAPI docs (outside production): `/api/docs`, JSON at `/api/openapi.json`.
 
 Run from `backend/`, or from the root with `pnpm --filter @volunteeros/backend <script>`.
 
-| Script                | What it does                                                                |
-| --------------------- | --------------------------------------------------------------------------- |
-| `pnpm dev`            | Starts the API in watch mode, with `.env` loaded.                           |
-| `pnpm build`          | Compiles to `dist/`.                                                        |
-| `pnpm start`          | Runs the compiled app.                                                      |
-| `pnpm typecheck`      | Type-checks without emitting.                                               |
-| `pnpm lint`           | Lints `src` and `test` with oxlint (type-aware).                            |
-| `pnpm test`           | Unit + integration tests.                                                   |
-| `pnpm test:unit`      | Unit tests only (no database needed).                                       |
-| `pnpm test:int`       | Integration tests (needs Docker running).                                   |
-| `pnpm db:generate`    | Writes a SQL migration from schema changes.                                 |
-| `pnpm db:migrate`     | Applies pending migrations to `DATABASE_URL_UNPOOLED`.                      |
-| `pnpm db:studio`      | Opens Drizzle Studio on the dev branch.                                     |
-| `pnpm db:seed`        | Resets the seed organization and test users (see "Seed data").              |
-| `pnpm auth:schema`    | Regenerates the Better Auth tables in `src/db/schema/auth.ts`.              |
-| `pnpm openapi:export` | Writes `openapi.json`. Commit it: the frontend client is generated from it. |
-| `pnpm email:dev`      | Previews the email templates at http://localhost:3001.                      |
-| `pnpm email:test`     | Sends every template to `--to <address>` through Resend (see Email).        |
+| Script                 | What it does                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `pnpm dev`             | Starts the API in watch mode, with `.env` loaded.                            |
+| `pnpm build`           | Compiles to `dist/`.                                                         |
+| `pnpm start`           | Runs the compiled app.                                                       |
+| `pnpm typecheck`       | Type-checks without emitting.                                                |
+| `pnpm lint`            | Lints `src` and `test` with oxlint (type-aware).                             |
+| `pnpm test`            | Unit + integration tests.                                                    |
+| `pnpm test:unit`       | Unit tests only (no database needed).                                        |
+| `pnpm test:int`        | Integration tests (needs Docker running).                                    |
+| `pnpm db:generate`     | Writes a SQL migration from schema changes.                                  |
+| `pnpm db:migrate`      | Applies pending migrations to `DATABASE_URL_UNPOOLED`.                       |
+| `pnpm db:studio`       | Opens Drizzle Studio on the dev branch.                                      |
+| `pnpm db:seed`         | Resets the seed organization and test users (see "Seed data").               |
+| `pnpm auth:schema`     | Regenerates the Better Auth tables in `src/db/schema/auth.ts`.               |
+| `pnpm check:generated` | Checks migrations and `openapi.json` are up to date, without changing files. |
+| `pnpm openapi:export`  | Writes `openapi.json`. Commit it: the frontend client is generated from it.  |
+| `pnpm email:dev`       | Previews the email templates at http://localhost:3001.                       |
+| `pnpm email:test`      | Sends every template to `--to <address>` through Resend (see Email).         |
 
 ## Database migrations
 
@@ -134,18 +135,28 @@ src/
 │   ├── database.module.ts  Drizzle connection (@nestjs/drizzle)
 │   ├── database.ts         The `Database`, `Transaction` and `DbExecutor` types
 │   ├── soft-delete.ts      `deletedAt()` column and `notDeleted(table)` filter
-│   ├── schema/             Tables: auth.ts (generated), events.ts, tasks.ts, planning.ts, user-profile.ts, activity-log.ts, email-delivery.ts
+│   ├── schema/             Tables, one file per feature; auth.ts is generated
 │   └── migrations/         Generated SQL, committed
 ├── activity/               recordActivity() and the Actor type (see "Activity log")
 ├── auth/                   Better Auth instance + its hooks (organization activity, account emails and
 │                           activity in auth.account.ts), AuthGuard, @Public(), @CurrentUser()
 ├── authz/                  Org context, policies, guards, decorators
+├── ai/                     Mila: one folder per AI feature, plus runs, suggestions, model catalog and evals
+│                           (see "AI" in docs/info.md)
 ├── email/                  EmailService, providers (console / Resend), React Email templates
+├── jobs/                   pg-boss job queue, scheduled jobs and live updates
+├── storage/                FileStorage (R2)
 ├── common/                 Health check, internal-secret middleware, date schemas
 ├── openapi-export.ts       Writes openapi.json (`pnpm openapi:export`)
 └── features/
     ├── events/             schemas → controller → service → repository (+ unit tests)
     ├── tasks/              an event's tasks, labels and assignment requests
+    ├── labels/             an event's labels, shared by tasks and budget lines
+    ├── budget/             an event's income and costs
+    ├── suppliers/          the organization's suppliers and where they were used
+    ├── promotion/          an event's Promotie tab
+    ├── overview/           the event overview: module cards and hints
+    ├── uploads/            files of an event, its tasks and budget lines
     ├── planning/           teams, shifts, volunteers, assignments, the public sign-up page
     │                       (/api/public/events/:slug, no session) and sending the schedule
     └── profile/            a user's own name and personal profile (/api/me/profile), and what
@@ -273,7 +284,7 @@ await email.send({
 
 Pick an idempotency key as `<template>:<id of what the email is about>`, with an id that changes exactly when a new email is wanted. Never put a secret in it: the password reset key hashes its token.
 
-Sending happens inside the request; there is no job queue yet (decision and trigger to revisit in [docs/info.md](../docs/info.md), "Background Jobs").
+Sending happens inside the request, not through the job queue (`src/jobs`); why is in [docs/info.md](../docs/info.md), "Background Jobs".
 
 **Adding an email:**
 
@@ -385,11 +396,11 @@ pnpm test:int     # needs Docker running
 To run the same checks locally before pushing (from the repository root):
 
 ```bash
-pnpm format:check
-pnpm lint
-pnpm typecheck
-pnpm test
+pnpm check   # format, lint, types, unit tests, migrations and openapi.json in sync
+pnpm test    # unit + integration tests (needs Docker)
 ```
+
+CI also builds both apps and their Docker images.
 
 ## Deployment
 
