@@ -43,6 +43,12 @@ export const NO_FILTERS: TaskFilters = {
   withRequests: false,
 };
 
+/** Whether anything is left out: Mila's proposals are only shown in an unfiltered view. */
+export const isFiltered = (filters: TaskFilters): boolean =>
+  (Object.keys(NO_FILTERS) as (keyof TaskFilters)[]).some(
+    (key) => filters[key] !== NO_FILTERS[key],
+  );
+
 function matchesAssignee(task: Task, assignee: string): boolean {
   if (assignee === 'all') return true;
   if (assignee === 'unassigned') return task.assignee === null;

@@ -15,7 +15,9 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { startTransition, useOptimistic, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import type { AiEventState } from '@/api/generated/types.gen';
 import { IconBlob } from '@/components/layout/icon-blob';
+import { MilaHiddenProposals } from '@/components/mila';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -28,6 +30,9 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import { changeTaskStatus } from '@/server/tasks/actions';
 import { LabelManager } from '@/features/labels/label-manager';
+import { taskProposals } from './mila/proposals';
+import { ProposedTasks } from './mila/proposed-tasks';
+import { TaskMilaBar } from './mila/task-mila-bar';
 import { TASK_PRIORITIES, TASK_STATUSES, type TaskPriority, type TaskStatus } from './schemas';
 import { TaskCard } from './task-card';
 import { TaskForm } from './task-form';
@@ -37,6 +42,7 @@ import {
   assigneeUserId,
   eventOptions,
   filterTasks,
+  isFiltered,
   NO_FILTERS,
   type TaskFilters,
 } from './task-rules';
@@ -51,16 +57,23 @@ type View = 'board' | 'list';
 /** What the side pane shows: a task (edited in place), or the form for a new task. */
 type Pane = { kind: 'task'; taskId: string } | { kind: 'create' } | null;
 
-/** Tasks as a board (a column per status) or a list, with filters and a pane per task. */
-export function TasksView({ tasks, ...context }: TasksContextValue & { tasks: ShownTask[] }) {
+/**
+ * Tasks as a board (a column per status) or a list, with filters and a pane per task. On an event
+ * where Mila shows, she is in one line on top, and the tasks she proposes stand among the real ones.
+ */
+export function TasksView({
+  tasks,
+  mila = null,
+  ...context
+}: TasksContextValue & { tasks: ShownTask[]; mila?: AiEventState | null }) {
   return (
     <TasksProvider value={context}>
-      <Tasks tasks={tasks} />
+      <Tasks tasks={tasks} mila={mila} />
     </TasksProvider>
   );
 }
 
-function Tasks({ tasks }: { tasks: ShownTask[] }) {
+function Tasks({ tasks, mila }: { tasks: ShownTask[]; mila: AiEventState | null }) {
   const t = useTranslations();
   const router = useRouter();
   const { userId, canManage, readOnly, mode, event, labels } = useTasksContext();
@@ -83,11 +96,17 @@ function Tasks({ tasks }: { tasks: ShownTask[] }) {
       router.refresh();
     });
 
-  const visible = filterTasks(
-    shown,
-    view === 'board' ? { ...filters, status: 'all' } : filters,
-    userId,
-  );
+  const activeFilters: TaskFilters = view === 'board' ? { ...filters, status: 'all' } : filters;
+  const visible = filterTasks(shown, activeFilters, userId);
+  // Her proposals have no assignee or labels to filter on: a filtered view leaves them out.
+  const filtered = isFiltered(activeFilters);
+  const proposed = mila ? taskProposals(mila.suggestions).tasks : [];
+  const shownProposals = filtered ? [] : proposed;
+  const proposedTasks = (as: 'li' | 'article') =>
+    event &&
+    shownProposals.length > 0 && (
+      <ProposedTasks eventId={event.id} suggestions={shownProposals} as={as} />
+    );
   const set = <K extends keyof TaskFilters>(key: K, value: TaskFilters[K]) =>
     setFilters((current) => ({ ...current, [key]: value }));
   const open = (task: ShownTask) => setPane({ kind: 'task', taskId: task.id });
@@ -96,6 +115,8 @@ function Tasks({ tasks }: { tasks: ShownTask[] }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {mila && event && <TaskMilaBar eventId={event.id} state={mila} tasksShown={!filtered} />}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           {mode === 'event' && (
@@ -135,18 +156,33 @@ function Tasks({ tasks }: { tasks: ShownTask[] }) {
 
       <Filters tasks={shown} filters={filters} set={set} showStatus={view === 'list'} />
 
-      {tasks.length === 0 ? (
+      {filtered && (
+        <MilaHiddenProposals
+          count={proposed.length}
+          onShowAll={() => setFilters(NO_FILTERS)}
+          className="rounded-card"
+        />
+      )}
+
+      {/* Her proposals stand in for the empty state until you decide on them. */}
+      {tasks.length === 0 && shownProposals.length === 0 ? (
         <EmptyState />
       ) : view === 'board' ? (
-        <Board tasks={visible} onOpen={open} onMove={moveTask} />
+        <Board
+          tasks={visible}
+          proposedTasks={proposedTasks('article')}
+          onOpen={open}
+          onMove={moveTask}
+        />
       ) : (
         <ul className="flex flex-col gap-3">
+          {proposedTasks('li')}
           {visible.map((task) => (
             <li key={task.id}>
               <TaskCard task={task} onOpen={() => open(task)} />
             </li>
           ))}
-          {visible.length === 0 && (
+          {visible.length === 0 && shownProposals.length === 0 && (
             <li className="rounded-card bg-card p-6 text-center text-muted-foreground">
               {t('tasks.noMatches')}
             </li>
@@ -358,10 +394,13 @@ function FilterSelect({
 
 function Board({
   tasks,
+  proposedTasks,
   onOpen,
   onMove,
 }: {
   tasks: ShownTask[];
+  /** The tasks Mila proposes: on top of what is to do. */
+  proposedTasks: ReactNode;
   onOpen: (task: ShownTask) => void;
   onMove: (task: ShownTask, status: TaskStatus) => void;
 }) {
@@ -393,6 +432,7 @@ function Board({
             key={status}
             status={status}
             tasks={tasks.filter((task) => task.status === status)}
+            proposedTasks={status === 'todo' ? proposedTasks : null}
             onOpen={(task) => !dragging.current && onOpen(task)}
           />
         ))}
@@ -404,10 +444,12 @@ function Board({
 function Column({
   status,
   tasks,
+  proposedTasks,
   onOpen,
 }: {
   status: TaskStatus;
   tasks: ShownTask[];
+  proposedTasks: ReactNode;
   onOpen: (task: ShownTask) => void;
 }) {
   const t = useTranslations();
@@ -427,6 +469,7 @@ function Column({
           {tasks.length}
         </span>
       </h2>
+      {proposedTasks}
       {tasks.map((task) => (
         <DraggableCard key={task.id} task={task} onOpen={() => onOpen(task)} />
       ))}

@@ -5,8 +5,8 @@ import { useAction } from 'next-safe-action/hooks';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import type { DraftTask, TaskDraft } from '@/api/generated/types.gen';
+import { zCreateTask } from '@/api/generated/zod.gen';
 import { FormError } from '@/components/form-error';
 import { MILA_NAME, MilaBadge, MilaBubble, MilaThinking } from '@/components/mila';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ import { TASK_PRIORITIES } from '@/features/tasks/schemas';
 import { useTasksContext } from '@/features/tasks/tasks-context';
 import type { MessageKey } from '@/i18n/keys';
 import { createDraftTasks, draftTasks } from '@/server/ai/actions';
+import { DRAFT_TEXT_MAX } from './schemas';
 
 /** A drafted task as the organizer is editing it, with whether they keep it. */
 type Row = DraftTask & { keep: boolean };
@@ -71,7 +72,6 @@ export function TaskDraftDialog({
   const create = useAction(createDraftTasks.bind(null, eventId, draft?.runId ?? ''), {
     onExecute: () => setError(null),
     onSuccess: () => {
-      toast.success(t('ai.drafts.created', { count: kept.length }));
       router.refresh();
       reset();
       onOpenChange(false);
@@ -97,11 +97,11 @@ export function TaskDraftDialog({
         onOpenChange(isOpen);
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent size="md">
         <DialogHeader>
           <MilaBadge label={MILA_NAME} className="self-start" />
-          <DialogTitle>{t('ai.drafts.title')}</DialogTitle>
-          <DialogDescription>{t('ai.drafts.subtitle')}</DialogDescription>
+          <DialogTitle>{t('mila.tasks.drafts.title')}</DialogTitle>
+          <DialogDescription>{t('mila.tasks.drafts.subtitle')}</DialogDescription>
         </DialogHeader>
 
         {!draft ? (
@@ -116,14 +116,12 @@ export function TaskDraftDialog({
               rows={7}
               value={text}
               onChange={(event) => setText(event.target.value)}
-              placeholder={t('ai.drafts.placeholder')}
-              aria-label={t('ai.drafts.title')}
-              maxLength={4000}
+              placeholder={t('mila.tasks.drafts.placeholder')}
+              aria-label={t('mila.tasks.drafts.title')}
+              maxLength={DRAFT_TEXT_MAX}
               disabled={read.isPending}
             />
-            {read.isPending && (
-              <MilaThinking>{t('ai.drafts.reading', { name: MILA_NAME })}</MilaThinking>
-            )}
+            {read.isPending && <MilaThinking>{t('mila.tasks.drafts.reading')}</MilaThinking>}
             <FormError message={error} />
             <Button
               type="submit"
@@ -132,18 +130,18 @@ export function TaskDraftDialog({
               disabled={read.isPending || !text.trim()}
             >
               <Sparkles aria-hidden />
-              {t('ai.drafts.read', { name: MILA_NAME })}
+              {t('mila.tasks.drafts.read', { name: MILA_NAME })}
             </Button>
           </form>
         ) : (
           <div className="flex flex-col gap-4">
             {draft.rows.length === 0 ? (
-              <MilaBubble message={t('ai.drafts.nothingFound')} />
+              <MilaBubble message={t('mila.tasks.drafts.nothingFound')} />
             ) : (
               <>
                 <MilaBubble
-                  message={t('ai.drafts.found', { count: draft.rows.length })}
-                  detail={t('ai.drafts.check')}
+                  message={t('mila.tasks.drafts.found', { count: draft.rows.length })}
+                  detail={t('mila.tasks.drafts.check')}
                 />
                 <ul className="flex flex-col gap-2">
                   {draft.rows.map((row, index) => (
@@ -162,7 +160,7 @@ export function TaskDraftDialog({
             <div className="flex flex-wrap justify-between gap-2">
               <Button variant="ghost" onClick={() => setDraft(null)} disabled={create.isPending}>
                 <ArrowLeft aria-hidden />
-                {t('ai.drafts.back')}
+                {t('mila.tasks.drafts.back')}
               </Button>
               <Button
                 variant="mila"
@@ -177,7 +175,7 @@ export function TaskDraftDialog({
                 }
               >
                 <Plus aria-hidden />
-                {t('ai.drafts.create', { count: kept.length })}
+                {t('mila.tasks.drafts.create', { count: kept.length })}
               </Button>
             </div>
           </div>
@@ -212,12 +210,12 @@ function DraftRow({
           className="size-4 accent-mila"
           checked={row.keep}
           onChange={(event) => onChange({ keep: event.target.checked })}
-          aria-label={t('ai.drafts.keep', { title: row.title })}
+          aria-label={t('mila.tasks.drafts.keep', { title: row.title })}
         />
         <Input
           id={id}
           value={row.title}
-          maxLength={200}
+          maxLength={zCreateTask.shape.title.maxLength ?? undefined}
           onChange={(event) => onChange({ title: event.target.value })}
           aria-label={t('taskForm.title')}
           className="h-9 font-bold"
@@ -226,7 +224,7 @@ function DraftRow({
       {row.duplicateOf && (
         <p className="flex items-center gap-1.5 pl-7 text-xs font-bold text-status-warn">
           <TriangleAlert className="size-3.5" aria-hidden />
-          {t('ai.drafts.duplicate', { title: row.duplicateOf })}
+          {t('mila.tasks.drafts.duplicate', { title: row.duplicateOf })}
         </p>
       )}
       {row.description && <p className="pl-7 text-sm text-muted-foreground">{row.description}</p>}
@@ -258,7 +256,7 @@ function DraftRow({
           }}
           aria-label={t('taskForm.assignee')}
         >
-          <option value="">{t('ai.drafts.nobody')}</option>
+          <option value="">{t('mila.tasks.drafts.nobody')}</option>
           {row.assigneeName && <option value={EXTERNAL}>{row.assigneeName}</option>}
           {members.map((member) => (
             <option key={member.userId} value={member.userId}>
