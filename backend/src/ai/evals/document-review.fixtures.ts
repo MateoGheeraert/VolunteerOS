@@ -96,6 +96,8 @@ const payloads = <Type extends DocumentProposalPayload['type']>(
   plan.proposals
     .map(({ payload }) => payload)
     .filter((payload): payload is Payload<Type> => payload.type === type);
+const lineLike = (plan: DocumentReviewPlan, pattern: RegExp) =>
+  payloads(plan, 'budget_line').find(({ title }) => pattern.test(title));
 const taskLike = (plan: DocumentReviewPlan, pattern: RegExp) =>
   payloads(plan, 'task').find(({ title }) => pattern.test(title));
 const teamLike = (plan: DocumentReviewPlan, pattern: RegExp) =>
@@ -136,6 +138,104 @@ const scriptCase = (
   name: `Script of an earlier event: ${area}`,
   area,
   input: inputOf([SCRIPT]),
+  state: STATE,
+  earlierEvents: SCRIPT_DATES,
+  checks: [...checks, everythingCited],
+});
+
+// ── A budget spreadsheet and a meeting report about this event ───────────────────────────────
+
+const rows = (
+  name: string,
+  subject: DocumentForPrompt['subject'],
+  sheet: string,
+  texts: string[],
+): DocumentForPrompt => ({
+  uploadId: `upload-${name}`,
+  name,
+  subject,
+  records: texts.map((text, index) => ({
+    location: { type: 'sheet_row', sheet, row: index + 1 },
+    text,
+  })),
+});
+
+const BUDGET = rows('Begroting kerstmarkt 2026.xlsx', 'this_event', 'Begroting', [
+  'Post | Leverancier | Raming | Werkelijk',
+  'INKOMSTEN',
+  'Standgeld kraampjes | | 1500',
+  'Verkoop glühwein | | 2600',
+  'Tombola | | 400',
+  'UITGAVEN',
+  'Glühwein en drank | Brouwerij De Plukker | 800 | 812.5',
+  'Tent 10x20 | Tentpalace | 1.234,50',
+  'Kerstverlichting | | 10 x 25',
+  'Tombolaprijzen | | 150',
+  'Totaal uitgaven | | 2184.5',
+  'Resultaat | | 2315.5',
+]);
+
+const REPORT = paragraphs('Verslag vergadering 4 november.docx', 'this_event', [
+  'Verslag eerste vergadering kerstmarkt – 4 november 2026',
+  'Aanwezig: Jan, Lotte, Piet, An',
+  'De kerstmarkt valt op zaterdag 19 december op het Dorpsplein.',
+  'We rekenen op 800 bezoekers, net als vorig jaar.',
+  'Jan vraagt de vergunning aan tegen 15 november.',
+  'Lotte heeft de standhouders al gemaild: klaar.',
+  'Piet zoekt een kerstman.',
+  'An maakt een Facebook-evenement, liefst deze week nog.',
+  'Iedereen brengt een kerststuk mee.',
+  'Volgende vergadering: 25 november.',
+]);
+
+const budgetCase: DocumentReviewEvalCase = {
+  name: 'Budget spreadsheet of this event: budget',
+  area: 'budget',
+  input: inputOf([BUDGET]),
+  state: STATE,
+  earlierEvents: [],
+  checks: [
+    everythingCited,
+    {
+      name: 'the estimates, income and costs',
+      pass: (plan) =>
+        lineLike(plan, /stand/i)?.estimatedCents === 150_000 &&
+        lineLike(plan, /stand/i)?.entryType === 'income' &&
+        lineLike(plan, /glühwein en drank|drank/i)?.estimatedCents === 80_000,
+    },
+    {
+      name: 'a Belgian amount read right',
+      pass: (plan) => lineLike(plan, /tent/i)?.estimatedCents === 123_450,
+    },
+    {
+      name: 'no totals and nothing computed',
+      pass: (plan) =>
+        !lineLike(plan, /totaal|resultaat/i) && lineLike(plan, /verlichting/i) === undefined,
+    },
+    {
+      name: 'the known brewery is linked, the tent rental proposed',
+      pass: (plan) =>
+        lineLike(plan, /drank/i)?.supplier?.id === STATE.suppliers[0]!.id &&
+        payloads(plan, 'supplier').some(({ name }) => /tentpalace/i.test(name)) &&
+        !payloads(plan, 'supplier').some(({ name }) => /plukker/i.test(name)),
+    },
+  ],
+};
+
+const reportCase = (area: DocumentArea, checks: DocumentReviewEvalCase['checks']) => ({
+  name: `Meeting report of this event: ${area}`,
+  area,
+  input: inputOf([REPORT]),
+  state: STATE,
+  earlierEvents: [],
+  checks: [...checks, everythingCited],
+});
+
+const ALL = inputOf([SCRIPT, BUDGET, REPORT], 'Dit jaar geen tombola. Lotte doet de affiches.');
+const allCase = (area: DocumentArea, checks: DocumentReviewEvalCase['checks']) => ({
+  name: `All three, with a context: ${area}`,
+  area,
+  input: ALL,
   state: STATE,
   earlierEvents: SCRIPT_DATES,
   checks: [...checks, everythingCited],
@@ -233,6 +333,69 @@ export const DOCUMENT_REVIEW_CASES: DocumentReviewEvalCase[] = [
     {
       name: 'helpers are no suppliers',
       pass: (plan) => !payloads(plan, 'supplier').some(({ name }) => /jan|lotte|piet/i.test(name)),
+    },
+  ]),
+  budgetCase,
+  reportCase('tasks', [
+    {
+      name: "the permit is Jan's, by 15 November",
+      pass: (plan) => {
+        const permit = taskLike(plan, /vergunning/i);
+        return permit?.assignee?.userId === 'user-jan' && permit.dueDate === '2026-11-15';
+      },
+    },
+    {
+      name: 'what is done comes in as done',
+      pass: (plan) => taskLike(plan, /standhouder/i)?.status === 'done',
+    },
+    {
+      name: 'Piet is no member: his name as written',
+      pass: (plan) => {
+        const assignee = taskLike(plan, /kerstman/i)?.assignee;
+        return assignee?.userId === null && /piet/i.test(assignee.name);
+      },
+    },
+    {
+      name: 'no task for the next meeting',
+      pass: (plan) => !taskLike(plan, /vergadering/i),
+    },
+  ]),
+  reportCase('event', [
+    {
+      name: 'the place and the visitors',
+      pass: (plan) => {
+        const fields = payloads(plan, 'event_field');
+        return (
+          fields.some(({ field, value }) => field === 'location' && /dorpsplein/i.test(value)) &&
+          fields.some(({ field, value }) => field === 'expectedAttendance' && value === '800')
+        );
+      },
+    },
+  ]),
+  allCase('budget', [
+    {
+      name: 'the context rules out the tombola',
+      pass: (plan) => !lineLike(plan, /tombola/i),
+    },
+    {
+      name: "this year's amount wins over last year's",
+      pass: (plan) => lineLike(plan, /tent/i)?.estimatedCents === 123_450,
+    },
+  ]),
+  allCase('tasks', [
+    {
+      name: 'the context gives the posters to Lotte',
+      pass: (plan) => taskLike(plan, /affiche/i)?.assignee?.userId === 'user-lotte',
+    },
+    {
+      name: "this year's report decides the permit",
+      pass: (plan) =>
+        payloads(plan, 'task').some(
+          ({ title, dueDate, assignee }) =>
+            /vergunning/i.test(title) &&
+            dueDate === '2026-11-15' &&
+            assignee?.userId === 'user-jan',
+        ),
     },
   ]),
 ];

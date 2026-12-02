@@ -51,6 +51,43 @@ export function resolveEarlierEvent(text: string | null, eventDay: string): stri
   );
 }
 
+const MONTHS: readonly (readonly string[])[] = [
+  ['januari', 'jan', 'january'],
+  ['februari', 'feb', 'february'],
+  ['maart', 'mrt', 'march', 'mar'],
+  ['april', 'apr'],
+  ['mei', 'may'],
+  ['juni', 'jun', 'june'],
+  ['juli', 'jul', 'july'],
+  ['augustus', 'aug', 'august'],
+  ['september', 'sep', 'sept'],
+  ['oktober', 'okt', 'october', 'oct'],
+  ['november', 'nov'],
+  ['december', 'dec'],
+];
+
+/**
+ * Whether the text says this day: its number with its month by name ("1 december", "1 dec.") or
+ * by number ("1/12", "01-12"). A date the model worked out from a weekday or made up doesn't count.
+ */
+export function dayInText(date: string | null, text: string): boolean {
+  const match = /(?:^|-)(\d{2})-(\d{2})$/.exec(date?.trim() ?? '');
+  if (!match) return false;
+  const month = Number(match[1]);
+  const day = Number(match[2]);
+  const lower = text.toLowerCase();
+  const names = (MONTHS[month - 1] ?? []).join('|');
+  const byName = new RegExp(`(?<!\\d)0?${day}(?:ste|de|e|st|nd|rd|th)?\\s+(?:${names})\\b`);
+  const byNumber = new RegExp(`(?<!\\d)0?${day}\\s*[/.-]\\s*0?${month}(?!\\d)`);
+  return byName.test(lower) || byNumber.test(lower);
+}
+
+/** "8 weken ervoor" as days. */
+export function daysOf(before: { count: number; unit: 'days' | 'weeks' | 'months' }): number {
+  const perUnit = { days: 1, weeks: 7, months: 30 }[before.unit];
+  return before.count * perUnit;
+}
+
 /** The same distance to this event as `day` has to the earlier one. */
 export const moveDay = (day: string, earlierEventDay: string, eventDay: string): string =>
   addDays(eventDay, daysBetween(earlierEventDay, day));

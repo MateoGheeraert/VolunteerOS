@@ -2,7 +2,7 @@ import { brusselsDay } from '../../common/brussels-time.js';
 import type { EventAudienceRow, EventRow, SourceSubject } from '../../db/schema/index.js';
 import type { Citation, DocumentProposalPayload, NotTakenReason } from '../ai.types.js';
 import { cleanRef, cleanRefs } from '../shared/cites.js';
-import { resolveDay, resolveEarlierEvent, moveDay } from './document-dates.js';
+import { dayInText, moveDay, resolveDay, resolveEarlierEvent } from './document-dates.js';
 import type { SourceRef } from './document-review.context.js';
 import type { EventAreaOutput } from './document-review.output-schema.js';
 
@@ -115,7 +115,10 @@ export const cleanBlock = (text: string | null | undefined, max: number): string
 /** Turns the dates of a document into days around this event. */
 export interface Calendar {
   eventDay: string;
-  /** A date in an item's documents as a day for this event; null when there is nothing to go by. */
+  /**
+   * A date in an item's documents as a day for this event; null when the cited text doesn't say
+   * it, or there is nothing to go by.
+   */
   dayOf(date: string | null, ground: Ground): string | null;
 }
 
@@ -141,6 +144,7 @@ export function calendarOf(
   return {
     eventDay,
     dayOf: (date, ground) => {
+      if (!dayInText(date, ground.text)) return null;
       if (!ground.earlier) return resolveDay(date, eventDay);
       const earlierDay = ground.earlierDocuments
         .map((letter) => earlier.get(letter))

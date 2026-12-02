@@ -2,6 +2,7 @@ import { addDays, normalizeClock } from '../../common/brussels-time.js';
 import type { Citation, DocumentProposalPayload } from '../ai.types.js';
 import { cleanRef } from '../shared/cites.js';
 import { normalizeText } from '../shared/text.js';
+import { daysOf } from './document-dates.js';
 import type { SourceRef } from './document-review.context.js';
 import type { TasksAreaOutput } from './document-review.output-schema.js';
 import {
@@ -125,13 +126,13 @@ function dueDateOf(
   state: PlanState,
   calendar: Calendar,
 ): string | null {
+  const days = item.before ? daysOf(item.before) : null;
   const before =
-    item.daysBefore !== null && item.daysBefore >= 0 && item.daysBefore <= 366
-      ? addDays(calendar.eventDay, -item.daysBefore)
-      : null;
+    days !== null && days >= 0 && days <= 366 ? addDays(calendar.eventDay, -days) : null;
+  // A day the documents give goes before "8 weken ervoor": it is the more exact of the two.
   const day =
-    before ??
     calendar.dayOf(item.dueDate, ground) ??
+    before ??
     // A time without a day is a step during the event.
     (time && !item.dueDate ? calendar.eventDay : null);
   return day && day >= state.today ? day : null;

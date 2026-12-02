@@ -59,11 +59,10 @@ export const tasksAreaSchema = z.object({
       description: z.string().nullable().describe('Details from the documents, or null'),
       priority: z.enum(['low', 'medium', 'high']),
       dueDate: date,
-      daysBefore: z
-        .number()
-        .int()
+      before: z
+        .object({ count: z.number().int(), unit: z.enum(['days', 'weeks', 'months']) })
         .nullable()
-        .describe('Days before the event, only when written so ("twee weken ervoor" is 14)'),
+        .describe('How long before the event, only when written so ("twee weken ervoor")'),
       time: time.describe('The time of day it happens, for work during the event'),
       done: z.boolean().describe('The document says it is done'),
       assigneeRef: z.string().nullable().describe('The member reference (U1), or null'),

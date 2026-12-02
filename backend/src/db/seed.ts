@@ -20,6 +20,10 @@
  * - Promotie (Mila's promotion plan): the Publiek of the Kerstmarkt (families and neighbours, free
  *   entry, €300 promotion budget) and of the Spaghettiavond (no budget), and last year's Promotie
  *   tasks with the late printer on their budget line.
+ * - The document review (docs/info.md §7.12): "Winterfuif", created from three documents. Mila read
+ *   them and waits with proposals in every section, a few things she couldn't add ("Niet
+ *   overgenomen"), a spreadsheet she could only read in part and a file with a password. The files
+ *   are only rows: nothing is in storage, so opening one fails.
  *
  * Keep this in step with the features: a new feature adds its data here.
  *
@@ -34,6 +38,7 @@ import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { SUGGESTION_PAYLOADS, type Citation } from '../ai/ai.types.js';
 import { PROMOTION_LABEL } from '../features/promotion/promotion-rules.js';
 import * as schema from './schema/index.js';
 import type { Transaction } from './database.js';
@@ -614,6 +619,7 @@ async function seed(tx: Transaction) {
       notes: 'Achtergrondmuziek op het plein.',
     },
   ]);
+  await insertDocumentReview(tx, organizationId, ownerId, supplierId, year);
 }
 
 /**
@@ -1000,6 +1006,348 @@ async function insertBudget(
     line.labels.map((name) => ({ budgetEntryId: entries[index]!.id, labelId: labelId(name) })),
   );
   if (links.length > 0) await tx.insert(schema.budgetEntryLabelLink).values(links);
+}
+
+/**
+ * "Winterfuif", set up from documents (docs/info.md §7.12): last year's script, this year's budget
+ * spreadsheet (read only in part: it is long) and a meeting report with a password. Mila's proposals
+ * wait in every section of the review; three things she read can't be added.
+ */
+async function insertDocumentReview(
+  tx: Transaction,
+  organizationId: string,
+  ownerId: string,
+  supplierId: (name: string) => string,
+  year: number,
+) {
+  const [fuif] = await tx
+    .insert(schema.event)
+    .values({
+      organizationId,
+      name: `Winterfuif ${year + 1}`,
+      eventType: 'party',
+      startsAt: at(45, 15), // 16:00 in Brussels
+      endsAt: at(45, 23),
+      status: 'draft',
+    })
+    .returning();
+  const eventId = fuif!.id;
+
+  const files = [
+    { name: `Draaiboek winterfuif ${year}.docx`, subject: 'earlier_event', kb: 38 },
+    { name: `Begroting winterfuif ${year + 1}.xlsx`, subject: 'this_event', kb: 212 },
+    { name: 'Verslag eerste vergadering.docx', subject: 'this_event', kb: 41 },
+  ] as const;
+  const uploads = await tx
+    .insert(schema.upload)
+    .values(
+      files.map(({ name, kb }) => {
+        const id = randomUUID();
+        return {
+          id,
+          organizationId,
+          storageKey: `orgs/${organizationId}/uploads/${id}`,
+          name,
+          mimeType: name.endsWith('.xlsx')
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          sizeBytes: kb * 1024,
+          status: 'ready' as const,
+          uploadedByUserId: ownerId,
+        };
+      }),
+    )
+    .returning();
+  await tx.insert(schema.eventUpload).values(uploads.map(({ id }) => ({ uploadId: id, eventId })));
+  const [script, budget, report] = uploads as [
+    (typeof uploads)[number],
+    (typeof uploads)[number],
+    (typeof uploads)[number],
+  ];
+
+  const [run] = await tx
+    .insert(schema.aiRun)
+    .values({
+      organizationId,
+      eventId,
+      feature: 'document_review',
+      trigger: 'on_demand',
+      status: 'succeeded',
+      requestedByUserId: ownerId,
+      promptVersion: 'document-review@1',
+      model: 'openai:gpt-5.4-mini',
+      startedAt: at(0, 8),
+      finishedAt: at(0, 8),
+    })
+    .returning();
+
+  const cite = (file: typeof script, where: string, quote: string): Citation => ({
+    type: 'document',
+    id: file.id,
+    label: `${file.name}, ${where}`,
+    quote,
+  });
+  const fromScript = (paragraph: number, quote: string) =>
+    cite(script, `alinea ${paragraph}`, quote);
+  const fromBudget = (row: number, quote: string) =>
+    cite(budget, `rij ${row} op blad Begroting`, quote);
+
+  const proposals: { title: string; payload: unknown; citations: Citation[] }[] = [
+    {
+      title: 'Locatie',
+      payload: { type: 'event_field', field: 'location', value: 'Chirolokaal Sint-Jan, Gent' },
+      citations: [fromScript(1, `WINTERFUIF ${year} – Chirolokaal Sint-Jan, Gent`)],
+    },
+    {
+      title: 'Opbouw begint',
+      payload: { type: 'event_field', field: 'setupStartsAt', value: at(44, 17).toISOString() },
+      citations: [fromScript(6, 'Opbouw: vrijdag vanaf 18u, 6 man (tap, podium, verlichting)')],
+    },
+    {
+      title: 'Doelgroepen',
+      payload: { type: 'audience', field: 'audiences', value: ['young_adults', 'students'] },
+      citations: [fromScript(2, 'Voor jongeren van 16 tot 25 en studenten uit de buurt')],
+    },
+    {
+      title: 'Toegangsprijs',
+      payload: { type: 'audience', field: 'entryPriceCents', value: 500 },
+      citations: [fromBudget(4, 'Inkom | 5 | 420 | 2100')],
+    },
+    {
+      title: 'Tap en frigo reserveren',
+      payload: {
+        type: 'task',
+        title: 'Tap en frigo reserveren',
+        description: 'Bij Drankenhandel Peeters, met 2 vaten extra in reserve.\nVorige keer: Jonas',
+        priority: 'high',
+        status: 'todo',
+        dueDate: day(24),
+        assignee: null,
+        promotion: false,
+      },
+      citations: [fromScript(4, 'Tap + frigo reserveren bij Peeters (Jonas), 3 weken op voorhand')],
+    },
+    {
+      title: 'Toelating aanvragen bij de stad',
+      payload: {
+        type: 'task',
+        title: 'Toelating aanvragen bij de stad',
+        description: 'Ook de sluitingsuur-afwijking tot 1u vragen.',
+        priority: 'high',
+        status: 'todo',
+        dueDate: day(10),
+        assignee: null,
+        promotion: false,
+      },
+      citations: [fromScript(5, 'Toelating stad: 5 weken ervoor, sluitingsuur 1u aanvragen')],
+    },
+    {
+      title: 'Extra ijs halen',
+      payload: {
+        type: 'task',
+        title: 'Extra ijs halen',
+        description: 'Om 22:00.\nBij de nachtwinkel aan de kerk.\nVorige keer: Ruben',
+        priority: 'medium',
+        status: 'todo',
+        dueDate: day(45),
+        assignee: null,
+        promotion: false,
+      },
+      citations: [fromScript(12, '22u Ruben haalt extra ijs bij de nachtwinkel aan de kerk')],
+    },
+    {
+      title: 'Affiches ophangen op de campus',
+      payload: {
+        type: 'task',
+        title: 'Affiches ophangen op de campus',
+        description: 'Hogeschool en de twee studentenhomes.',
+        priority: 'medium',
+        status: 'todo',
+        dueDate: day(31),
+        assignee: null,
+        promotion: true,
+      },
+      citations: [fromScript(8, 'Affiches: campus + homes, 2 weken ervoor')],
+    },
+    {
+      title: 'Instagram-post met de line-up',
+      payload: {
+        type: 'task',
+        title: 'Instagram-post met de line-up',
+        description: null,
+        priority: 'low',
+        status: 'todo',
+        dueDate: day(38),
+        assignee: null,
+        promotion: true,
+      },
+      citations: [fromScript(9, 'Line-up posten op Insta, week ervoor')],
+    },
+    {
+      title: 'Bar',
+      payload: {
+        type: 'team',
+        name: 'Bar',
+        description: null,
+        meetingPoint: 'Achter de toog',
+        shifts: [
+          {
+            startsAt: at(45, 15).toISOString(),
+            endsAt: at(45, 19).toISOString(),
+            capacity: 4,
+            requested: null,
+          },
+          {
+            startsAt: at(45, 19).toISOString(),
+            endsAt: at(45, 23).toISOString(),
+            capacity: 5,
+            // Last year the bar ran until 2u; this year's party ends at midnight.
+            requested: { startsAt: at(45, 19).toISOString(), endsAt: at(46, 1).toISOString() },
+          },
+        ],
+      },
+      citations: [
+        fromScript(13, 'Bar 16u-20u: Lisa, Jonas, Ruben, Emma'),
+        fromScript(14, 'Bar 20u-2u: Arne, Noor, Wout, Lisa, Emma'),
+      ],
+    },
+    {
+      title: 'Opbouw',
+      payload: {
+        type: 'team',
+        name: 'Opbouw',
+        description: 'Tap, podium en verlichting.',
+        meetingPoint: null,
+        shifts: [
+          {
+            startsAt: at(44, 17).toISOString(),
+            endsAt: at(44, 21).toISOString(),
+            capacity: 6,
+            requested: null,
+          },
+        ],
+      },
+      citations: [fromScript(6, 'Opbouw: vrijdag vanaf 18u, 6 man (tap, podium, verlichting)')],
+    },
+    {
+      title: 'Huur tap en frigo',
+      payload: {
+        type: 'budget_line',
+        entryType: 'expense',
+        title: 'Huur tap en frigo',
+        estimatedCents: 18000,
+        notes: null,
+        supplier: {
+          id: supplierId('Drankenhandel Peeters'),
+          name: 'Drankenhandel Peeters',
+          archived: false,
+        },
+      },
+      citations: [fromBudget(7, 'Huur tap en frigo | Drankenhandel Peeters | 180')],
+    },
+    {
+      title: 'Verkoop drank',
+      payload: {
+        type: 'budget_line',
+        entryType: 'income',
+        title: 'Verkoop drank',
+        estimatedCents: 240000,
+        notes: 'Vorig jaar 2.100 euro bij 380 bezoekers.',
+        supplier: null,
+      },
+      citations: [fromBudget(3, 'Verkoop drank | | 2400')],
+    },
+    {
+      title: 'DJ',
+      payload: {
+        type: 'budget_line',
+        entryType: 'expense',
+        title: 'DJ',
+        estimatedCents: 25000,
+        notes: 'Inclusief geluid.',
+        supplier: { id: null, name: 'DJ Sander', archived: false },
+      },
+      citations: [fromBudget(9, 'DJ (met geluid) | DJ Sander | 250')],
+    },
+    {
+      title: 'DJ Sander',
+      payload: {
+        type: 'supplier',
+        name: 'DJ Sander',
+        category: 'sound_and_light',
+        contactName: 'Sander Wouters',
+        email: null,
+        phone: '0478 21 43 65',
+        website: null,
+      },
+      citations: [
+        fromBudget(9, 'DJ (met geluid) | DJ Sander | 250'),
+        fromScript(15, 'DJ Sander (0478 21 43 65) start om 21u'),
+      ],
+    },
+  ];
+  await tx.insert(schema.aiSuggestion).values(
+    proposals.map(({ title, payload, citations }, index) => ({
+      organizationId,
+      eventId,
+      runId: run!.id,
+      kind: 'document_proposal' as const,
+      dedupKey: `document:seed:${index}`,
+      title,
+      explanation: '',
+      payload: SUGGESTION_PAYLOADS.document_proposal.parse(payload),
+      citations,
+    })),
+  );
+
+  const [review] = await tx
+    .insert(schema.documentReview)
+    .values({
+      organizationId,
+      eventId,
+      context: 'Dit is ons eerste overleg. Dit jaar sluiten we om middernacht, niet om 2u.',
+      createdByUserId: ownerId,
+      result: {
+        eventStartsAt: fuif!.startsAt.toISOString(),
+        eventEndsAt: fuif!.endsAt.toISOString(),
+        documents: [
+          { uploadId: script.id, state: 'read' },
+          { uploadId: budget.id, state: 'cut', readUpTo: 'rij 212 op blad Begroting' },
+          { uploadId: report.id, state: 'unreadable', reason: 'password' },
+        ],
+        notTaken: [
+          {
+            title: 'Programma (3 regels)',
+            reason: 'timetable',
+            citations: [
+              fromScript(10, '21u DJ Sander begint'),
+              fromScript(11, '23u30 verrassingsact'),
+              fromScript(16, '1u45 laatste ronde'),
+            ],
+          },
+          {
+            title: 'Afwas',
+            reason: 'no_times',
+            citations: [fromScript(17, 'Afwas: Noor en Lisa')],
+          },
+          {
+            title: 'Glazen huren',
+            reason: 'no_amount',
+            citations: [fromBudget(8, 'Glazen huren | | nog vragen')],
+          },
+        ],
+        leftOut: 0,
+      },
+    })
+    .returning();
+  await tx.insert(schema.documentReviewSource).values(
+    files.map(({ subject }, position) => ({
+      uploadId: uploads[position]!.id,
+      reviewId: review!.id,
+      subject,
+      position,
+    })),
+  );
 }
 
 try {

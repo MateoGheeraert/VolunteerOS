@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { amountsIn } from './document-amounts.js';
-import { moveDay, resolveDay, resolveEarlierEvent } from './document-dates.js';
+import { dayInText, moveDay, resolveDay, resolveEarlierEvent } from './document-dates.js';
 import {
   buildDocumentReviewContext,
   type DocumentForPrompt,
@@ -81,7 +81,7 @@ const task = (more: Partial<Task> & Pick<Task, 'title' | 'cites'>): Task => ({
   description: null,
   priority: 'medium',
   dueDate: null,
-  daysBefore: null,
+  before: null,
   time: null,
   done: false,
   assigneeRef: null,
@@ -124,12 +124,14 @@ const THIS = doc('verslag.txt', 'this_event', [
   'Jan regelt de tent tegen 1 december',
   'Tent: 350 euro',
   'Piet van de brouwerij, Lotte, Lotte Maes en Jantje helpen',
+  'Opbouw vrijdag 18 december van 18 tot 22 uur',
 ]);
 const EARLIER = doc('draaiboek 2025.txt', 'earlier_event', [
   'Kerstmarkt 13 december 2025',
   'Tent huren: 1 december',
   'Bar: Jan, Piet, An van 14 tot 18 uur',
   'Tent: 300 euro',
+  'Opbouw vrijdag 12 december om 17u',
 ]);
 
 describe('dates', () => {
@@ -157,6 +159,28 @@ describe('dates', () => {
   it('keeps the distance to the event', () => {
     expect(moveDay('2025-12-01', '2025-12-13', '2026-12-19')).toBe('2026-12-07');
     expect(moveDay('2025-12-14', '2025-12-13', '2026-12-19')).toBe('2026-12-20');
+  });
+});
+
+describe('dayInText', () => {
+  it.each([
+    ['12-01', 'tegen 1 december'],
+    ['2025-12-01', 'Tent huren: 1 dec.'],
+    ['11-15', 'Jan vraagt de vergunning aan tegen 15/11'],
+    ['12-05', 'op 05-12 leveren'],
+    ['12-12', 'Opbouw vrijdag 12 december om 17u'],
+  ])('%s stands in "%s"', (date, text) => {
+    expect(dayInText(date, text)).toBe(true);
+  });
+
+  it.each([
+    ['12-11', 'Opbouw vrijdag om 17u'],
+    ['12-01', 'tegen 11 december'],
+    ['12-01', 'op 1/11'],
+    ['12-01', 'zaal 112'],
+    [null, '1 december'],
+  ])('%s does not stand in "%s"', (date, text) => {
+    expect(dayInText(date, text)).toBe(false);
   });
 });
 
@@ -290,6 +314,15 @@ describe('tasks', () => {
     });
   });
 
+  it('takes no date that the cited text does not say', () => {
+    expect(
+      payloads([
+        task({ title: 'a', cites: ['A1'], dueDate: '12-02' }),
+        task({ title: 'b', cites: ['A3'], dueDate: '2026-12-01' }),
+      ]),
+    ).toMatchObject([{ dueDate: null }, { dueDate: null }]);
+  });
+
   it('moves the dates of an earlier event, when its own date is known', () => {
     const tent = task({ title: 'Tent huren', cites: ['B2'], dueDate: '12-01' });
     const earlierEvents = [{ document: 'B', date: '2025-12-13', cites: ['B1'] }];
@@ -303,7 +336,7 @@ describe('tasks', () => {
     const [soon, past, before, step] = payloads([
       task({ title: 'a', cites: ['A1'], dueDate: '12-01' }),
       task({ title: 'b', cites: ['A1'], dueDate: '2026-09-01' }),
-      task({ title: 'c', cites: ['A1'], daysBefore: 14 }),
+      task({ title: 'c', cites: ['A1'], before: { count: 2, unit: 'weeks' } }),
       task({ title: 'Ijs halen', cites: ['A1'], time: '21u', description: 'Bij de bakker' }),
     ]);
     expect(soon).toMatchObject({ dueDate: '2026-12-01' });
@@ -399,10 +432,10 @@ describe('teams and shifts', () => {
 
   it('moves the shifts of an earlier event by whole days', () => {
     const plan = planTeams(
-      [team('Opbouw', [{ date: '12-12', start: '18:00', end: '22:00' }], ['B3'])],
+      [team('Opbouw', [{ date: '12-12', start: '18:00', end: '22:00' }], ['B5'])],
       {
         earlierEvents: [{ document: 'Document B', date: '2025-12-13', cites: ['B1'] }],
-        buildUpStart: { date: '12-12', time: '17:00', cites: ['B3'] },
+        buildUpStart: { date: '12-12', time: '17:00', cites: ['B5'] },
       },
     );
     expect(plan.proposals.map(({ payload }) => payload)).toMatchObject([
@@ -414,7 +447,7 @@ describe('teams and shifts', () => {
   it('says what it could not plan', () => {
     const plan = planTeams(
       [
-        team('Opbouw', [{ date: '2026-12-18', start: '18:00', end: '22:00' }]),
+        team('Opbouw', [{ date: '2026-12-18', start: '18:00', end: '22:00' }], ['A4']),
         team('Kassa', [{ end: null }]),
         team('EHBO', []),
         team('Bar', [{}]),
@@ -634,7 +667,7 @@ describe('the event and its Publiek', () => {
   it('refuses a build-up after the start or far before it', () => {
     const times = (date: string, time: string) =>
       planDocumentReview(
-        output({ event: { buildUpStart: { date, time, cites: ['A1'] } } }),
+        output({ event: { buildUpStart: { date, time, cites: ['A4'] } } }),
         refsOf([THIS]),
         state(),
       ).proposals;

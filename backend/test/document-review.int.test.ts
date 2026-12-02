@@ -140,7 +140,7 @@ const aTask = (title: string, cites: string[], more = {}) => ({
   description: null,
   priority: 'medium',
   dueDate: null,
-  daysBefore: null,
+  before: null,
   time: null,
   done: false,
   assigneeRef: null,
@@ -290,7 +290,7 @@ describe('reading the documents', () => {
       },
       tasks: {
         tasks: [
-          aTask('Tent huren', ['A2'], { dueDate: '12-11', assigneeName: 'Jan' }),
+          aTask('Tent huren', ['A2'], { dueDate: '12-01', assigneeName: 'Jan' }),
           aTask('Verzonnen', ['Z9']),
           aTask('Kerstmarkt', ['A1'], { kind: 'program' }),
         ],
@@ -341,7 +341,7 @@ describe('reading the documents', () => {
     ]);
     const tent = proposals.find(({ title }) => title === 'Tent huren')!;
     expect(tent).toMatchObject({
-      payload: { assignee: null, dueDate: '2030-12-10', description: 'Vorige keer: Jan' },
+      payload: { assignee: null, dueDate: '2030-11-30', description: 'Vorige keer: Jan' },
       citations: [
         {
           type: 'document',
@@ -417,7 +417,7 @@ describe('the review', () => {
     await start(
       [
         'verslag.txt',
-        'Opbouw vrijdag 18 december vanaf 17u\nTent huren: Lotte, tegen 1 december\nAffiches maken\nBar 14u-18u: 3 man\nDorpsplein, voor gezinnen',
+        'Opbouw woensdag 11 december vanaf 17u\nTent huren: Lotte, tegen 1 december\nAffiches maken\nBar 14u-18u: 3 man\nDorpsplein, voor gezinnen',
       ],
       ['kosten.csv', 'Tent;350;Tentpalace;info@tentpalace.be'],
     );
