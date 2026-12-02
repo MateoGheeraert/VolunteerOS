@@ -37,8 +37,11 @@ const isPromotionLabelSql = sql`lower(${label.name}) = ${PROMOTION_LABEL.name.to
 export class PromotionRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  async findAudience(eventId: string): Promise<EventAudienceRow | undefined> {
-    const [row] = await this.db
+  async findAudience(
+    eventId: string,
+    db: DbExecutor = this.db,
+  ): Promise<EventAudienceRow | undefined> {
+    const [row] = await db
       .select()
       .from(eventAudience)
       .where(eq(eventAudience.eventId, eventId))

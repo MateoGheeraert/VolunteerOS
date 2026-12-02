@@ -162,7 +162,9 @@ export function EventForm({
         eventId={sendingTo}
         documents={documents}
         context={context}
-        onDone={() => router.push(`/events/${sendingTo}`)}
+        onDone={(reviewing) =>
+          router.push(`/events/${sendingTo}${reviewing ? '/document-review' : ''}`)
+        }
       />
     );
   }

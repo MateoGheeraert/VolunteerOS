@@ -5,9 +5,11 @@ import {
   aiOrganizationControllerListMemory,
   aiOrganizationControllerUsageSummary,
   documentReviewAvailabilityControllerAvailability,
+  documentReviewControllerGet,
 } from '@/api/generated';
 import { milaShows } from '@/features/ai/mila-gate';
 import { canManageEvent, getEvent } from '../events/queries';
+import { ApiError } from '../api-errors';
 import { query } from '../query';
 
 /**
@@ -26,6 +28,32 @@ export const getMilaState = cache(async (eventId: string) => {
 /** Whether a new event can be set up from documents: AI and file storage are on. */
 export const documentsAvailable = async () =>
   (await query(documentReviewAvailabilityControllerAvailability())).available;
+
+/** The review of the documents the event was created with. 404 → not found. */
+export const getDocumentReview = cache((eventId: string) =>
+  query(documentReviewControllerGet({ path: { eventId } })),
+);
+
+/**
+ * The same for the overview, where most events have none: null without one, and for who doesn't
+ * manage the event or where Mila doesn't show.
+ */
+export async function findDocumentReview(eventId: string) {
+  if (!(await getMilaState(eventId))) return null;
+  try {
+    return await getDocumentReview(eventId);
+  } catch (error) {
+    // query() turns a 404 into Next's not-found signal, which carries this digest.
+    if (isNotFound(error) || (error instanceof ApiError && error.status === 404)) return null;
+    throw error;
+  }
+}
+
+const isNotFound = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'digest' in error &&
+  String((error as { digest: unknown }).digest).startsWith('NEXT_HTTP_ERROR_FALLBACK;404');
 
 /** Everything the agent remembers about the organization. Owners and admins. */
 export const listAiMemory = () => query(aiOrganizationControllerListMemory());

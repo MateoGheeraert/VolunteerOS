@@ -4,6 +4,7 @@ import { BudgetModule } from '../features/budget/budget.module.js';
 import { EventsModule } from '../features/events/events.module.js';
 import { PlanningModule } from '../features/planning/planning.module.js';
 import { PromotionModule } from '../features/promotion/promotion.module.js';
+import { SuppliersModule } from '../features/suppliers/suppliers.module.js';
 import { TasksModule } from '../features/tasks/tasks.module.js';
 import { AiClient } from './ai-client.service.js';
 import { AiUsageService } from './ai-usage.service.js';
@@ -59,6 +60,7 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     BudgetModule,
     PlanningModule,
     PromotionModule,
+    SuppliersModule,
   ],
   controllers: [
     AiEventController,

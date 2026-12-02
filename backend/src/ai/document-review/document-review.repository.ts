@@ -52,6 +52,16 @@ export class DocumentReviewRepository {
       .where(eq(documentReview.id, reviewId));
   }
 
+  /** Marks the review finished. */
+  async finish(tx: DbExecutor, reviewId: string, userId: string): Promise<DocumentReviewRow> {
+    const [row] = await tx
+      .update(documentReview)
+      .set({ finishedAt: new Date(), finishedByUserId: userId })
+      .where(eq(documentReview.id, reviewId))
+      .returning();
+    return row!;
+  }
+
   /** The event's review, or undefined when it has one already. */
   async insert(
     tx: DbExecutor,

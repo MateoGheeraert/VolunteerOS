@@ -236,6 +236,78 @@
     "skip": "Verder zonder dit bestand",
     "toEvent": "Naar het evenement"
   },
+  "documentReview": {
+    "reading": "Ik lees je documenten.",
+    "readingDetail": "Dat duurt een minuutje. Je mag deze pagina verlaten: je vindt mijn voorstellen terug op het overzicht.",
+    "failed": "Het lezen van je documenten lukte niet.",
+    "readAgain": "Opnieuw lezen",
+    "alreadyFinished": "Deze voorstellen zijn al verwerkt.",
+    "toOverview": "Naar het overzicht",
+    "choose": "Ik vond {count, plural, one {# voorstel} other {# voorstellen}} in je documenten.",
+    "chooseDetail": "Alles staat aan. Zet uit wat je niet wil en voeg de rest toe. Aanpassen doe je daarna op de pagina's zelf.",
+    "nothingFound": "Ik vond niets in je documenten om toe te voegen.",
+    "datesChanged": "Het evenement is verplaatst sinds ik las. Laat me eerst opnieuw lezen, zodat de datums kloppen.",
+    "changed": "Ik heb je documenten intussen opnieuw gelezen. Bekijk de voorstellen nog eens.",
+    "hint": "Ik vond {count, plural, one {# voorstel} other {# voorstellen}} in je documenten.",
+    "open": "Bekijk voorstellen",
+    "documents": "Je documenten",
+    "context": "Jouw toelichting:",
+    "subject": {
+      "this_event": "over dit evenement",
+      "earlier_event": "over een vorig evenement"
+    },
+    "state": {
+      "waiting": "nog niet gelezen",
+      "read": "gelezen",
+      "cut": "gelezen tot {upTo}, de rest was te lang"
+    },
+    "unreadable": {
+      "missing": "niet gelezen: het bestand is verwijderd",
+      "password": "niet gelezen: het bestand heeft een wachtwoord",
+      "corrupt": "niet gelezen: het bestand is beschadigd",
+      "no_text": "niet gelezen: er staat geen tekst in",
+      "too_large": "niet gelezen: het bestand is te groot",
+      "not_supported": "niet gelezen: dit soort bestand kan ik niet lezen"
+    },
+    "section": {
+      "event": "Evenement en publiek",
+      "tasks": "Taken",
+      "promotion": "Promotie",
+      "planning": "Planning",
+      "budget": "Begroting",
+      "suppliers": "Leveranciers"
+    },
+    "sectionCount": "{on} van {total}",
+    "from": "Uit: {source}",
+    "andMore": "en {count} meer",
+    "dueOn": "tegen {date}",
+    "noAccount": "{name} (geen account)",
+    "highPriority": "hoge prioriteit",
+    "noDateNoOne": "Geen deadline, niemand toegewezen",
+    "places": "{count, plural, one {# plaats} other {# plaatsen}}",
+    "cut": "(gevraagd {time}, ingekort tot de uren van het evenement)",
+    "estimate": "geschat",
+    "supplier": {
+      "existing": "{name}",
+      "new": "{name} (nieuwe leverancier)",
+      "archived": "{name} is gearchiveerd: zonder leverancier",
+      "off": "zonder leverancier: {name} staat uit"
+    },
+    "leftOut": "Er {count, plural, one {viel nog # voorstel} other {vielen nog # voorstellen}} weg: meer dan 100 is te veel om uit te kiezen.",
+    "notTaken": "Niet overgenomen ({count})",
+    "notTakenHelp": "Dit las ik ook, maar kan ik niet toevoegen.",
+    "reason": {
+      "no_amount": "geen bedrag",
+      "no_times": "geen uren",
+      "outside_hours": "valt buiten de uren van het evenement",
+      "timetable": "een evenement heeft nog geen programma",
+      "already_there": "staat er al"
+    },
+    "summary": "{kept} van {total} aan. Wat uit staat, komt er niet bij.",
+    "add": "Voeg {count} toe",
+    "addNothing": "Niets toevoegen",
+    "finished": "{added, plural, one {# voorstel} other {# voorstellen}} toegevoegd{skipped, plural, =0 {} one {, # stond er al} other {, # stonden er al}}."
+  },
   "tasks": {
     "readOnly": "Dit evenement is gearchiveerd: de taken kunnen niet meer wijzigen.",
     "new": "Nieuwe taak",

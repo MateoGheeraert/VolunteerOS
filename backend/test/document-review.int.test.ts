@@ -6,6 +6,13 @@ import {
   aiRun,
   aiSuggestion,
   aiUsage,
+  budgetEntry,
+  event,
+  eventAudience,
+  shift,
+  supplier,
+  task,
+  team,
   documentReview,
   documentReviewSource,
 } from '../src/db/schema/index.js';
@@ -77,7 +84,14 @@ beforeEach(async () => {
   admin = t.client();
   await admin.signUp('Ada Admin', 'ada@example.com');
   orgId = (await admin.createOrganization('Chiro Sint-Jan')).id;
-  eventId = (await admin.createEvent({ withDocuments: true })).id;
+  eventId = (
+    await admin.createEvent({
+      withDocuments: true,
+      // Far ahead, so no date in these tests is ever past.
+      startsAt: '2030-12-12T14:00:00+01:00',
+      endsAt: '2030-12-12T23:00:00+01:00',
+    })
+  ).id;
 });
 
 const url = (path = '', event = eventId) => `/api/events/${event}/ai/document-review${path}`;
@@ -243,22 +257,22 @@ describe('giving Mila documents', () => {
   });
 });
 
-describe('reading the documents', () => {
-  const start = async (...files: [name: string, text: string, subject?: string][]) => {
-    const sources = [];
-    for (const [name, text, subject = 'this_event'] of files) {
-      sources.push({
-        uploadId: await uploadText(name, text, {
-          mimeType: name.endsWith('.csv') ? 'text/csv' : 'text/plain',
-        }),
-        subject,
-      });
-    }
-    const res = await admin.post(url(), { context: 'Dit jaar geen tombola.', sources });
-    expect(res.status).toBe(204);
-    return sources;
-  };
+const start = async (...files: [name: string, text: string, subject?: string][]) => {
+  const sources = [];
+  for (const [name, text, subject = 'this_event'] of files) {
+    sources.push({
+      uploadId: await uploadText(name, text, {
+        mimeType: name.endsWith('.csv') ? 'text/csv' : 'text/plain',
+      }),
+      subject,
+    });
+  }
+  const res = await admin.post(url(), { context: 'Dit jaar geen tombola.', sources });
+  expect(res.status).toBe(204);
+  return sources;
+};
 
+describe('reading the documents', () => {
   it('asks about each area over the same sources, and saves what is grounded', async () => {
     const [script] = await start(
       [
@@ -271,7 +285,7 @@ describe('reading the documents', () => {
     answers = {
       event: {
         ...NOTHING.event,
-        earlierEvents: [{ document: 'A', date: '2025-12-13', cites: ['A1'] }],
+        earlierEvents: [{ document: 'A', date: '2029-12-13', cites: ['A1'] }],
         location: { value: 'Dorpsplein', cites: ['A1'] },
       },
       tasks: {
@@ -327,7 +341,7 @@ describe('reading the documents', () => {
     ]);
     const tent = proposals.find(({ title }) => title === 'Tent huren')!;
     expect(tent).toMatchObject({
-      payload: { assignee: null, dueDate: '2026-12-10', description: 'Vorige keer: Jan' },
+      payload: { assignee: null, dueDate: '2030-12-10', description: 'Vorige keer: Jan' },
       citations: [
         {
           type: 'document',
@@ -339,7 +353,7 @@ describe('reading the documents', () => {
     });
     const [review] = await t.db.select().from(documentReview);
     expect(review!.result).toMatchObject({
-      eventStartsAt: '2026-12-12T13:00:00.000Z',
+      eventStartsAt: '2030-12-12T13:00:00.000Z',
       documents: [{ state: 'read' }, { state: 'read' }],
       notTaken: [
         { title: 'Programma (1 regel)', reason: 'timetable' },
@@ -394,5 +408,245 @@ describe('reading the documents', () => {
     await read();
     const [review] = await t.db.select().from(documentReview);
     expect(review!.result!.documents).toMatchObject([{ state: 'cut', readUpTo: 'regel 111' }]);
+  });
+});
+
+describe('the review', () => {
+  /** A script and a budget read into one proposal of every type. */
+  async function readEverything() {
+    await start(
+      [
+        'verslag.txt',
+        'Opbouw vrijdag 18 december vanaf 17u\nTent huren: Lotte, tegen 1 december\nAffiches maken\nBar 14u-18u: 3 man\nDorpsplein, voor gezinnen',
+      ],
+      ['kosten.csv', 'Tent;350;Tentpalace;info@tentpalace.be'],
+    );
+    answers = {
+      event: {
+        ...NOTHING.event,
+        location: { value: 'Dorpsplein', cites: ['A5'] },
+        buildUpStart: { date: '2030-12-11', time: '17:00', cites: ['A1'] },
+        audiences: { values: ['families'], cites: ['A5'] },
+      },
+      tasks: {
+        tasks: [
+          aTask('Tent huren', ['A2'], { dueDate: '12-01', assigneeName: 'Lotte' }),
+          aTask('Affiches maken', ['A3'], { promotion: true }),
+        ],
+      },
+      planning: {
+        teams: [
+          {
+            name: 'Bar',
+            description: null,
+            meetingPoint: null,
+            cites: ['A4'],
+            shifts: [{ date: null, start: '14:00', end: '18:00', people: 3, cites: ['A4'] }],
+          },
+          {
+            name: 'Opbouw',
+            description: null,
+            meetingPoint: null,
+            cites: ['A1'],
+            shifts: [
+              { date: '2030-12-11', start: '17:00', end: '21:00', people: 4, cites: ['A1'] },
+            ],
+          },
+        ],
+      },
+      budget: {
+        lines: [
+          {
+            type: 'expense',
+            title: 'Tent',
+            amount: 350,
+            notes: null,
+            supplier: 'Tentpalace',
+            cites: ['B1'],
+          },
+        ],
+        suppliers: [
+          {
+            name: 'Tentpalace',
+            category: 'tents_and_furniture',
+            contactName: null,
+            email: 'info@tentpalace.be',
+            phone: null,
+            website: null,
+            cites: ['B1'],
+          },
+        ],
+      },
+    };
+    const run = await read();
+    expect(run.status).toBe('succeeded');
+    const review = await admin.get(url());
+    expect(review.status).toBe(200);
+    return { runId: run.id, review: review.body as { proposals: { id: string; title: string }[] } };
+  }
+  const idsOf = (proposals: { id: string; title: string }[], ...titles: string[]) =>
+    proposals.filter(({ title }) => titles.includes(title)).map(({ id }) => id);
+
+  it('shows what was read, for whom manages the event', async () => {
+    const { review } = await readEverything();
+    expect(review).toMatchObject({
+      context: 'Dit jaar geen tombola.',
+      finishedAt: null,
+      datesChanged: false,
+      run: { feature: 'document_review', status: 'succeeded' },
+      documents: [
+        { name: 'verslag.txt', subject: 'this_event', state: 'read', readUpTo: null, reason: null },
+        { name: 'kosten.csv', subject: 'this_event', state: 'read' },
+      ],
+      notTaken: [],
+      leftOut: 0,
+    });
+    expect(review.proposals.map(({ title }) => title).sort()).toEqual([
+      'Affiches maken',
+      'Bar',
+      'Doelgroepen',
+      'Locatie',
+      'Opbouw',
+      'Opbouw begint',
+      'Tent',
+      'Tent huren',
+      'Tentpalace',
+    ]);
+    const { client: member } = await t.inviteMember(admin, orgId, 'Mil', 'mil@example.com');
+    expect((await member.get(url())).status).toBe(403);
+    expect((await admin.get(url('', (await admin.createEvent()).id))).status).toBe(404);
+  });
+
+  it('adds what is on through the normal services, and rejects the rest for good', async () => {
+    const { runId, review } = await readEverything();
+    const kept = idsOf(
+      review.proposals,
+      'Locatie',
+      'Opbouw begint',
+      'Doelgroepen',
+      'Tent huren',
+      'Affiches maken',
+      'Bar',
+      'Opbouw',
+      'Tent',
+    );
+    const res = await admin.post(url('/finish'), { runId, accepted: kept });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ added: 8, skipped: 0 });
+
+    const [after] = await t.db.select().from(event).where(eq(event.id, eventId));
+    expect(after).toMatchObject({
+      location: 'Dorpsplein',
+      setupStartsAt: new Date('2030-12-11T16:00:00Z'),
+    });
+    const [audience] = await t.db.select().from(eventAudience);
+    expect(audience).toMatchObject({ eventId, audiences: ['families'] });
+    const tasks = await t.db.select().from(task).where(eq(task.eventId, eventId));
+    expect(
+      tasks
+        .toSorted((x, y) => x.title.localeCompare(y.title))
+        .map(({ title, dueDate, assigneeName }) => [title, dueDate, assigneeName]),
+    ).toEqual([
+      ['Affiches maken', null, null],
+      ['Tent huren', '2030-12-01', 'Lotte'],
+    ]);
+    const teams = await t.db.select().from(team).where(eq(team.eventId, eventId));
+    expect(teams.map(({ name }) => name).sort()).toEqual(['Bar', 'Opbouw']);
+    expect(await t.db.select().from(shift)).toHaveLength(2);
+    // Tentpalace was switched off: the line comes without it, and it is not created.
+    const [line] = await t.db.select().from(budgetEntry);
+    expect(line).toMatchObject({
+      title: 'Tent',
+      estimatedCents: 35_000,
+      actualCents: null,
+      supplierId: null,
+    });
+    expect(await t.db.select().from(supplier)).toEqual([]);
+
+    const proposals = await proposalsOf();
+    expect(proposals.filter(({ status }) => status === 'accepted')).toHaveLength(8);
+    expect(
+      proposals.filter(({ status }) => status === 'rejected').map(({ title }) => title),
+    ).toEqual(['Tentpalace']);
+    // The changes carry their proposal as the source.
+    const created = await t.db
+      .select()
+      .from(activityLog)
+      .where(and(eq(activityLog.entityType, 'task'), eq(activityLog.action, 'created')));
+    expect(created.every(({ sourceType }) => sourceType === 'ai_suggestion')).toBe(true);
+
+    expect((await admin.get(url())).body).toMatchObject({ proposals: [] });
+    expect((await admin.get(url())).body.finishedAt).not.toBeNull();
+    // Mila looks for what is still missing.
+    expect(
+      (await runsOf(eventId)).filter(({ feature }) => feature === 'task_suggestions'),
+    ).toMatchObject([{ status: 'queued', trigger: 'event_created' }]);
+    const again = await admin.post(url('/finish'), { runId, accepted: [] });
+    expect(again.status).toBe(409);
+    expect(again.body.message).toMatch(/^finished/);
+  });
+
+  it('links a supplier that is added along, and skips what exists by now', async () => {
+    const { runId, review } = await readEverything();
+    await admin.post(`/api/events/${eventId}/tasks`, { title: 'tent HUREN' });
+    const res = await admin.post(url('/finish'), {
+      runId,
+      accepted: idsOf(review.proposals, 'Tent', 'Tentpalace', 'Tent huren'),
+    });
+    expect(res.body).toEqual({ added: 2, skipped: 1 });
+    const [created] = await t.db.select().from(supplier);
+    expect(created).toMatchObject({ name: 'Tentpalace', email: 'info@tentpalace.be' });
+    const [line] = await t.db.select().from(budgetEntry);
+    expect(line!.supplierId).toBe(created!.id);
+    expect((await proposalsOf()).find(({ title }) => title === 'Tent huren')).toMatchObject({
+      status: 'dismissed_stale',
+    });
+  });
+
+  it('cuts a build-up shift to the hours the event has, when the build-up is switched off', async () => {
+    const { runId, review } = await readEverything();
+    const res = await admin.post(url('/finish'), {
+      runId,
+      accepted: idsOf(review.proposals, 'Opbouw'),
+    });
+    // The build-up on Friday falls outside Saturday's hours entirely.
+    expect(res.body).toEqual({ added: 0, skipped: 1 });
+    expect(await t.db.select().from(team)).toEqual([]);
+  });
+
+  it('refuses a review that was read again, or whose event moved', async () => {
+    const { runId, review } = await readEverything();
+    const ids = idsOf(review.proposals, 'Tent huren');
+    expect(
+      (await admin.post(url('/finish'), { runId: crypto.randomUUID(), accepted: ids })).body
+        .message,
+    ).toMatch(/^changed/);
+    expect(
+      (await admin.post(url('/finish'), { runId, accepted: [crypto.randomUUID()] })).status,
+    ).toBe(409);
+
+    await admin.patch(`/api/events/${eventId}`, {
+      startsAt: '2030-12-13T14:00:00+01:00',
+      endsAt: '2030-12-13T23:00:00+01:00',
+    });
+    expect((await admin.get(url())).body.datesChanged).toBe(true);
+    const moved = await admin.post(url('/finish'), { runId, accepted: ids });
+    expect(moved.status).toBe(409);
+    expect(moved.body.message).toMatch(/^dates_changed/);
+
+    const reading = await admin.post(url('/read-again'));
+    expect(reading.status).toBe(200);
+    expect(reading.body).toMatchObject({ feature: 'document_review', status: 'queued' });
+    await read();
+    const fresh = (await admin.get(url())).body;
+    expect(fresh.datesChanged).toBe(false);
+    expect(fresh.run.id).not.toBe(runId);
+  });
+
+  it('is gone on an archived event', async () => {
+    const { runId } = await readEverything();
+    await admin.post(`/api/events/${eventId}/archive`);
+    expect((await admin.post(url('/finish'), { runId, accepted: [] })).status).toBe(409);
+    expect((await admin.post(url('/read-again'))).status).toBe(409);
   });
 });
