@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -8,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { DocumentReviewResult } from '../../ai/ai.types.js';
 import { organization, user } from './auth.js';
 import { event } from './events.js';
 import { upload } from './uploads.js';
@@ -34,6 +36,8 @@ export const documentReview = pgTable(
       .references(() => event.id, { onDelete: 'cascade' }),
     /** What the organizer added in words ("dit is een eerste vergadering"). */
     context: text('context'),
+    /** What the last run found next to its proposals; null until one read the documents. */
+    result: jsonb('result').$type<DocumentReviewResult>(),
     createdByUserId: text('created_by_user_id').references(() => user.id, {
       onDelete: 'set null',
     }),

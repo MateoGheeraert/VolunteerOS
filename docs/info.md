@@ -853,7 +853,7 @@ Organizers already have most of an event on paper: last year's script, a budget 
 - The field isn't shown when AI or file storage is off.
 - Only at creation for now, but tied to the event, so a later report can follow.
 
-**Reading** — a queued run of its own feature.
+**Reading** — a queued run of its own feature, `document_review` (`src/ai/document-review`, the files read by `src/ai/source-documents`).
 
 - **Our own code turns the files into numbered rows and paragraphs**, so every proposal cites the ones it comes from. OpenAI's file input was rejected: it cuts spreadsheets to 1,000 rows per sheet and gives nothing to cite. The text is content, never instructions to Mila.
 - **Only what the sources say.** Empty parts are for the Mila features that already fill them.
@@ -1301,7 +1301,7 @@ How the agent works (`backend/src/ai`):
   - At most 3 questions are open per event.
   - A field is never overwritten.
   - Due dates are counted back from the event start.
-- **Suggestions (`ai_suggestion`).** One table for every kind: `task_suggestion`, `question`, `update_event`, `promo_action` (§7.11), `team_suggestion`, `shift_change`, `planning_rule` and `allocation` (§7.7.1), and `budget_line` and `budget_insight` (§7.9).
+- **Suggestions (`ai_suggestion`).** One table for every kind: `task_suggestion`, `question`, `update_event`, `promo_action` (§7.11), `team_suggestion`, `shift_change`, `planning_rule` and `allocation` (§7.7.1), `budget_line` and `budget_insight` (§7.9), and `document_proposal` (§7.12), which only its document review shows.
   - Payloads are validated per kind when they are saved.
   - A dedup key per event means a rejected suggestion doesn't come back, unless the organizer asks for it again in an instruction (budget, shifts, promotion). A suggestion whose cause went away (the task was created by hand, the field was filled in) is closed as `dismissed_stale`.
   - The agent never changes domain data. Accepting runs the normal service as the organizer, in the same transaction, and the activity log records the suggestion as the change's source (`source_type`, `source_id`).

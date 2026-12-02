@@ -1260,7 +1260,8 @@
         "note": "notitie",
         "request": "jouw vraag",
         "budget_entry": "budgetpost",
-        "checklist": "vaak vergeten kost"
+        "checklist": "vaak vergeten kost",
+        "document": "document"
       },
       "dueBy": "Klaar tegen {date}",
       "askLabel": "Waar moet ik rekening mee houden? (optioneel)",

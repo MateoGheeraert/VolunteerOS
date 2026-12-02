@@ -6565,7 +6565,8 @@
               "shift_suggestions",
               "rule_drafting",
               "allocation",
-              "budget_review"
+              "budget_review",
+              "document_review"
             ]
           },
           "trigger": {
@@ -7320,13 +7321,17 @@
               "note",
               "request",
               "budget_entry",
-              "checklist"
+              "checklist",
+              "document"
             ]
           },
           "id": {
             "type": "string"
           },
           "label": {
+            "type": "string"
+          },
+          "quote": {
             "type": "string"
           }
         },
@@ -8266,13 +8271,17 @@
                     "note",
                     "request",
                     "budget_entry",
-                    "checklist"
+                    "checklist",
+                    "document"
                   ]
                 },
                 "id": {
                   "type": "string"
                 },
                 "label": {
+                  "type": "string"
+                },
+                "quote": {
                   "type": "string"
                 }
               },
@@ -9061,7 +9070,8 @@
               "shift_suggestions",
               "rule_drafting",
               "allocation",
-              "budget_review"
+              "budget_review",
+              "document_review"
             ]
           },
           "trigger": {

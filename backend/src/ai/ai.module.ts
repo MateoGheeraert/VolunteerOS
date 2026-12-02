@@ -21,6 +21,7 @@ import {
   DocumentReviewController,
 } from './document-review/document-review.controller.js';
 import { DocumentReviewRepository } from './document-review/document-review.repository.js';
+import { DocumentReviewRunner } from './document-review/document-review.runner.js';
 import { DocumentReviewService } from './document-review/document-review.service.js';
 import { AI_MODEL_RESOLVER, createModelResolver } from './model-resolver.js';
 import { PromotionPlanController } from './promotion-plan/promotion-plan.controller.js';
@@ -99,6 +100,7 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     RuleDraftsService,
     DocumentReviewRepository,
     DocumentReviewService,
+    DocumentReviewRunner,
   ],
 })
 export class AiModule {}

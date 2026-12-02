@@ -32,8 +32,15 @@ export interface ReadRecords {
  * - `too_large`: it unpacks to more than may be read.
  * - `not_supported`: another kind of file, such as an old .doc named .docx.
  */
-export type UnreadableReason =
-  'missing' | 'password' | 'corrupt' | 'no_text' | 'too_large' | 'not_supported';
+export const UNREADABLE_REASONS = [
+  'missing',
+  'password',
+  'corrupt',
+  'no_text',
+  'too_large',
+  'not_supported',
+] as const;
+export type UnreadableReason = (typeof UNREADABLE_REASONS)[number];
 
 /** The file can't be read: an outcome to tell the organizer, not a bug. */
 export class UnreadableError extends Error {

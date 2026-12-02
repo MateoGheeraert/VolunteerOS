@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Database, DbExecutor } from '../../db/database.js';
+import { documentReviewResultSchema, type DocumentReviewResult } from '../ai.types.js';
 import {
   documentReview,
   documentReviewSource,
@@ -31,6 +32,24 @@ export class DocumentReviewRepository {
       .where(eq(documentReview.eventId, eventId))
       .limit(1);
     return row;
+  }
+
+  /** The review, locked until the transaction ends. */
+  async lock(tx: DbExecutor, eventId: string): Promise<DocumentReviewRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(documentReview)
+      .where(eq(documentReview.eventId, eventId))
+      .for('update')
+      .limit(1);
+    return row;
+  }
+
+  async setResult(db: DbExecutor, reviewId: string, result: DocumentReviewResult): Promise<void> {
+    await db
+      .update(documentReview)
+      .set({ result: documentReviewResultSchema.parse(result) })
+      .where(eq(documentReview.id, reviewId));
   }
 
   /** The event's review, or undefined when it has one already. */

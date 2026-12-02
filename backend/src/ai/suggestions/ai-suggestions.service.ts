@@ -173,7 +173,10 @@ export class AiSuggestionsService {
   async reject(org: OrgContext, access: EventAccess, suggestionId: string): Promise<void> {
     assertWritable(access.event);
     const current = await this.suggestions.find(access.event.id, suggestionId);
-    if (!current) throw new NotFoundException('Suggestion not found');
+    // What a document says is only decided on in its review.
+    if (!current || current.kind === 'document_proposal') {
+      throw new NotFoundException('Suggestion not found');
+    }
     await this.db.transaction(async (tx) => {
       await this.decide(tx, org, access, suggestionId, current.kind, 'rejected');
       await this.publish(tx, access);

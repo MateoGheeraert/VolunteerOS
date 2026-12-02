@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Database, DbExecutor } from '../../db/database.js';
 import {
   aiMemory,
@@ -22,11 +22,18 @@ import { SUGGESTION_PAYLOADS } from '../ai.types.js';
 export class AiSuggestionsRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
+  /** The pending suggestions the event's pages show: those of a document review have their own. */
   listPending(eventId: string, db: DbExecutor = this.db): Promise<AiSuggestionRow[]> {
     return db
       .select()
       .from(aiSuggestion)
-      .where(and(eq(aiSuggestion.eventId, eventId), eq(aiSuggestion.status, 'pending')))
+      .where(
+        and(
+          eq(aiSuggestion.eventId, eventId),
+          eq(aiSuggestion.status, 'pending'),
+          ne(aiSuggestion.kind, 'document_proposal'),
+        ),
+      )
       .orderBy(asc(aiSuggestion.createdAt), asc(aiSuggestion.title));
   }
 

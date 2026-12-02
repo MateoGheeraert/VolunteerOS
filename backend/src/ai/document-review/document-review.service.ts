@@ -7,6 +7,7 @@ import type { Database } from '../../db/database.js';
 import { assertWritable } from '../../features/events/event-status.js';
 import { FileStorage } from '../../storage/file-storage.js';
 import { AiAvailability } from '../availability/ai-availability.js';
+import { AiRunsService } from '../runs/ai-runs.service.js';
 import { SOURCE_DOCUMENT_TYPES } from '../source-documents/source-documents.js';
 import type { StartDocumentReviewInput } from './document-review.api-schemas.js';
 import { DocumentReviewRepository } from './document-review.repository.js';
@@ -21,6 +22,7 @@ export class DocumentReviewService {
     @InjectDrizzle() private readonly db: Database,
     private readonly reviews: DocumentReviewRepository,
     private readonly availability: AiAvailability,
+    private readonly runs: AiRunsService,
     private readonly storage: FileStorage,
   ) {}
 
@@ -28,7 +30,7 @@ export class DocumentReviewService {
     return this.availability.enabled && this.storage.enabled;
   }
 
-  /** Gives Mila the event's documents. Once per event: a second time is a 409. */
+  /** Gives Mila the event's documents to read. Once per event: a second time is a 409. */
   async start(
     org: OrgContext,
     access: EventAccess,
@@ -66,6 +68,16 @@ export class DocumentReviewService {
         before: null,
         eventId,
       });
+      await this.runs.enqueue(
+        {
+          organizationId: org.organizationId,
+          eventId,
+          feature: 'document_review',
+          trigger: 'on_demand',
+          requestedByUserId: org.userId,
+        },
+        tx,
+      );
     });
   }
 }
