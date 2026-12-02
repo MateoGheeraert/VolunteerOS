@@ -306,7 +306,10 @@
     "summary": "{kept} van {total} aan. Wat uit staat, komt er niet bij.",
     "add": "Voeg {count} toe",
     "addNothing": "Niets toevoegen",
-    "finished": "{added, plural, one {# voorstel} other {# voorstellen}} toegevoegd{skipped, plural, =0 {} one {, # stond er al} other {, # stonden er al}}."
+    "finished": "{added, plural, one {# voorstel} other {# voorstellen}} toegevoegd{skipped, plural, =0 {} one {, # kon niet: het stond er al of paste niet meer} other {, # konden niet: ze stonden er al of pasten niet meer}}.",
+    "teamLost": "Zonder opbouw of afbraak valt dit team weg: al zijn shiften vallen buiten de uren.",
+    "shiftLost": "(valt weg: buiten de uren van het evenement)",
+    "shiftCut": "(wordt ingekort tot de uren van het evenement)"
   },
   "tasks": {
     "readOnly": "Dit evenement is gearchiveerd: de taken kunnen niet meer wijzigen.",

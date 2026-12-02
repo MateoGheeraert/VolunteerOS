@@ -1,21 +1,22 @@
 import { useTranslations } from 'next-intl';
-import type { DocumentProposal } from '@/api/generated/types.gen';
+import type { DocumentProposal, DocumentReview } from '@/api/generated/types.gen';
 import { formatDateTime, formatDay, formatShiftTime, utcIsoToBrussels } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { cn } from '@/lib/utils';
-import { supplierOfLine } from './review';
+import { hoursAfter, shiftFate, supplierOfLine } from './review';
 
 /** What one proposal would add, as the organizer reads it. */
 export function ProposalContent({
   proposal,
-  proposals,
+  review,
   off,
 }: {
   proposal: DocumentProposal;
-  /** All of them: a budget line shows whether its supplier comes along. */
-  proposals: readonly DocumentProposal[];
+  /** All of them: a budget line shows whether its supplier comes along, a shift whether it fits. */
+  review: Pick<DocumentReview, 'hours' | 'proposals'>;
   off: ReadonlySet<string>;
 }) {
+  const proposals = review.proposals;
   const t = useTranslations();
   const { payload } = proposal;
   const detail = 'text-sm text-muted-foreground';
@@ -76,12 +77,17 @@ export function ProposalContent({
           )}
         </Lines>
       );
-    case 'team':
+    case 'team': {
+      const hours = hoursAfter(review, off);
+      const fates = payload.shifts.map((shift) => shiftFate(shift, hours));
       return (
         <Lines title={payload.name}>
+          {fates.every((fate) => fate === 'lost') && (
+            <p className="text-sm font-semibold text-status-bad">{t('documentReview.teamLost')}</p>
+          )}
           <ul className={cn(detail, 'flex flex-col gap-0.5')}>
-            {payload.shifts.map((shift) => (
-              <li key={shift.startsAt}>
+            {payload.shifts.map((shift, index) => (
+              <li key={shift.startsAt} className={cn(fates[index] === 'lost' && 'line-through')}>
                 {formatDay(utcIsoToBrussels(shift.startsAt).date)}{' '}
                 {formatShiftTime(shift.startsAt, shift.endsAt)} ·{' '}
                 {t('documentReview.places', { count: shift.capacity })}
@@ -89,12 +95,15 @@ export function ProposalContent({
                   ` ${t('documentReview.cut', {
                     time: formatShiftTime(shift.requested.startsAt, shift.requested.endsAt),
                   })}`}
+                {fates[index] === 'lost' && ` ${t('documentReview.shiftLost')}`}
+                {fates[index] === 'cut' && !shift.requested && ` ${t('documentReview.shiftCut')}`}
               </li>
             ))}
           </ul>
           {payload.description && <p className="text-sm">{payload.description}</p>}
         </Lines>
       );
+    }
     case 'budget_line': {
       const supplier = supplierOfLine(payload, proposals, off);
       const income = payload.entryType === 'income';

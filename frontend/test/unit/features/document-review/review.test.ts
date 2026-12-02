@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentProposal, DocumentReview } from '@/api/generated/types.gen';
-import { bySection, phaseOf, supplierOfLine } from '@/features/document-review/review';
+import {
+  bySection,
+  hoursAfter,
+  phaseOf,
+  shiftFate,
+  supplierOfLine,
+} from '@/features/document-review/review';
 
 const proposal = (id: string, payload: DocumentProposal['payload']): DocumentProposal => ({
   id,
@@ -90,5 +96,37 @@ describe('supplierOfLine', () => {
     const proposed = line({ id: null, name: 'tentpalace', archived: false });
     expect(supplierOfLine(proposed, all, none)).toMatchObject({ state: 'new' });
     expect(supplierOfLine(proposed, all, new Set(['sup']))).toMatchObject({ state: 'off' });
+  });
+});
+
+describe('shifts after the review', () => {
+  const review = {
+    hours: { startsAt: '2026-12-19T13:00:00Z', endsAt: '2026-12-19T22:00:00Z' },
+    proposals: [
+      proposal('setup', {
+        type: 'event_field',
+        field: 'setupStartsAt',
+        value: '2026-12-18T16:00:00Z',
+      }),
+    ],
+  };
+  const buildUp = { startsAt: '2026-12-18T17:00:00Z', endsAt: '2026-12-18T21:00:00Z' };
+  const late = {
+    startsAt: '2026-12-19T19:00:00Z',
+    endsAt: '2026-12-19T22:00:00Z',
+    requested: { startsAt: '2026-12-19T19:00:00Z', endsAt: '2026-12-20T00:00:00Z' },
+  };
+
+  it('keeps the build-up while its proposal is on, and loses its shifts without it', () => {
+    expect(shiftFate(buildUp, hoursAfter(review, new Set()))).toBe('whole');
+    expect(shiftFate(buildUp, hoursAfter(review, new Set(['setup'])))).toBe('lost');
+  });
+
+  it('cuts a shift that runs past the hours, as long as an hour is left', () => {
+    const hours = hoursAfter(review, new Set(['setup']));
+    expect(shiftFate(late, hours)).toBe('cut');
+    expect(
+      shiftFate({ startsAt: '2026-12-19T12:30:00Z', endsAt: '2026-12-19T13:30:00Z' }, hours),
+    ).toBe('lost');
   });
 });

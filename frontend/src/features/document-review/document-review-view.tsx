@@ -114,7 +114,7 @@ export function DocumentReviewView({
               key={section}
               section={section}
               proposals={inSection}
-              all={proposals}
+              review={review}
               off={off}
               onToggle={toggle}
             />
@@ -186,13 +186,13 @@ function Documents({ review }: { review: DocumentReview }) {
 function ProposalSection({
   section,
   proposals,
-  all,
+  review,
   off,
   onToggle,
 }: {
   section: Section;
   proposals: DocumentProposal[];
-  all: readonly DocumentProposal[];
+  review: DocumentReview;
   off: ReadonlySet<string>;
   onToggle: (ids: string[], on: boolean) => void;
 }) {
@@ -246,7 +246,7 @@ function ProposalSection({
               />
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <label htmlFor={inputId} className="flex cursor-pointer">
-                  <ProposalContent proposal={proposal} proposals={all} off={off} />
+                  <ProposalContent proposal={proposal} review={review} off={off} />
                 </label>
                 <Sources citations={proposal.citations} />
               </div>

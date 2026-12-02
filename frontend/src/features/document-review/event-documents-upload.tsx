@@ -54,15 +54,19 @@ export function EventDocumentsUpload({
     onDone(reviewing);
   };
 
+  /** Without documents to read, the event goes on as one without: Mila looks for its tasks. */
+  const withoutDocuments = async () => {
+    await requestTaskSuggestions.bind(null, eventId)();
+    finish(false);
+  };
+
   const start = async () => {
     setStartError(null);
     const sources = files.flatMap(({ uploadId, document: { subject } }) =>
       uploadId && subject ? [{ uploadId, subject }] : [],
     );
     if (sources.length === 0) {
-      // Nothing to read: the event goes on as one without documents.
-      await requestTaskSuggestions.bind(null, eventId)();
-      finish(false);
+      await withoutDocuments();
       return;
     }
     const result = await startDocumentReview.bind(null, eventId)({ context, sources });
@@ -173,7 +177,7 @@ export function EventDocumentsUpload({
       {startError && (
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setStartError(null)}>{t('eventDocuments.retry')}</Button>
-          <Button variant="ghost" onClick={() => finish(false)}>
+          <Button variant="ghost" onClick={() => void withoutDocuments()}>
             {t('eventDocuments.toEvent')}
           </Button>
         </div>

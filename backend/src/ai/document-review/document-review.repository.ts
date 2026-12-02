@@ -3,11 +3,18 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Database, DbExecutor } from '../../db/database.js';
 import { documentReviewResultSchema, type DocumentReviewResult } from '../ai.types.js';
+import type { Existing } from './document-review-finish.js';
 import {
+  budgetEntry,
   documentReview,
   documentReviewSource,
   eventUpload,
+  member,
+  supplier,
+  task,
+  team,
   upload,
+  user,
   type DocumentReviewRow,
   type SourceSubject,
   type UploadRow,
@@ -98,7 +105,59 @@ export class DocumentReviewRepository {
     return rows.map((row) => row.upload);
   }
 
-  /** The review's files in the order they were given. */
+  /** What the event and the organization have now: a proposal never repeats it. */
+  async existing(db: DbExecutor, organizationId: string, eventId: string): Promise<Existing> {
+    const tasks = await db
+      .select({ title: task.title })
+      .from(task)
+      .where(and(eq(task.eventId, eventId), notDeleted(task)));
+    const teams = await db
+      .select({ name: team.name })
+      .from(team)
+      .where(and(eq(team.eventId, eventId), notDeleted(team)));
+    const budgetLines = await db
+      .select({ type: budgetEntry.type, title: budgetEntry.title })
+      .from(budgetEntry)
+      .where(and(eq(budgetEntry.eventId, eventId), notDeleted(budgetEntry)));
+    const suppliers = await db
+      .select({ id: supplier.id, name: supplier.name, archivedAt: supplier.archivedAt })
+      .from(supplier)
+      .where(and(eq(supplier.organizationId, organizationId), notDeleted(supplier)));
+    return {
+      taskTitles: tasks.map(({ title }) => title),
+      teamNames: teams.map(({ name }) => name),
+      budgetLines,
+      suppliers: suppliers.map(({ id, name, archivedAt }) => ({
+        id,
+        name,
+        archived: archivedAt !== null,
+      })),
+    };
+  }
+
+  /** The organization's members by name, to match the people the documents name. */
+  members(organizationId: string): Promise<{ userId: string; name: string }[]> {
+    return this.db
+      .select({ userId: user.id, name: user.name })
+      .from(member)
+      .innerJoin(user, eq(user.id, member.userId))
+      .where(eq(member.organizationId, organizationId))
+      .orderBy(asc(user.name));
+  }
+
+  async isMember(db: DbExecutor, organizationId: string, userId: string): Promise<boolean> {
+    const [row] = await db
+      .select({ id: member.id })
+      .from(member)
+      .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+      .limit(1);
+    return row !== undefined;
+  }
+
+  /**
+   * The review's files in the order they were given, deleted ones too: the review says a file
+   * was deleted, and the reader refuses it.
+   */
   async listSources(reviewId: string, db: DbExecutor = this.db): Promise<ReviewSource[]> {
     return db
       .select({ upload, subject: documentReviewSource.subject })

@@ -1,6 +1,9 @@
 import { strToU8, zipSync } from 'fflate';
 
-/** Small Word and Excel files for tests, written out as the parts Office would write. */
+/**
+ * Small Word and Excel files for tests, written out as the parts Office would write. `fflate` is a
+ * dev dependency for this only: the app reads zips with `yauzl`, which can't write them.
+ */
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

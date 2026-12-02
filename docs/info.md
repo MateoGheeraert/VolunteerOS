@@ -838,7 +838,7 @@ Volunteer organizers promote their event with whatever they did last year. Mila 
 
 Out of scope: writing the posts' text (a separate card), ratings, program and practical info.
 
-### 7.12 Mila: an Event from Documents (decided 1 December 2026, not built yet)
+### 7.12 Mila: an Event from Documents (decided 1 December 2026, built: cards 136–141)
 
 Organizers already have most of an event on paper: last year's script, a budget spreadsheet, the report of a first meeting. When creating an event they give Mila those **source documents**, and she proposes what they say as tasks, planning, promotion, budget and suppliers. In one **document review** the organizer chooses what is added. (Card 136; it replaces the spreadsheet import of card 110, so column mapping, volunteer import and creating a past-edition event are dropped.)
 
@@ -870,16 +870,17 @@ Organizers already have most of an event on paper: last year's script, a budget 
 - One button finishes the review: what is on is added in one transaction, what is off is rejected for good. Leaving before that changes nothing, and everything is on again on return.
 - Until then the proposals show nowhere else.
 - "Niet overgenomen" lists what she couldn't use, with the reason. It can't be selected.
-- An item that exists by the time the review is finished is skipped and closed; it doesn't block the rest.
+- An item that exists by the time the review is finished is skipped and closed; it doesn't block the rest. So is a team whose shifts all fall outside the event's hours once a build-up or teardown is switched off; the page shows which shifts fall away or are cut before finishing.
+- Something the event already has when Mila reads (a task of the same name, a filled-in field) goes to "Niet overgenomen" as already there.
 - When the event's dates changed since she read, the review can't be finished until "Opnieuw lezen", which replaces the proposals.
 - Owners, admins and the event's managers. The first to finish wins. Not shown on archived events. There is no undo: items are deleted on their own pages, and the activity log has the proposal as their source.
 
 **What items become:**
 
 - **Tasks.** From a file about this event: a member matched by name, else the name as typed, and unassigned when it is unclear; what the document calls done comes in as done. From an earlier event: unassigned, with "Vorige keer: {name}" in the description, and always to do. Something a person does during the event ("Jan haalt ijs om 21:00") is a task on that day, with the time in its description.
-- **Dates.** Those of this event as written. Those of an earlier event are moved in code by their distance to that event's date, which Mila reads from the document; without it, tasks get no due date and shifts keep their clock time on the first day. A due date already past is dropped.
+- **Dates.** Those of this event as written. Those of an earlier event are moved in code by their distance to that event's date, which Mila reads from the document; without it, tasks get no due date and shifts keep their clock time on the first day. "8 weken ervoor" counts back from this event, whichever event the document is about. A date only counts when the cited text says it ("1 december", "1/12"): one the model worked out or made up is dropped. A due date already past is dropped.
 - **Planning.** Teams with shifts. People named in a shift only count towards its capacity: no volunteers or assignments are created. Shifts are cut to the event's hours as in §7.7.1; with less than an hour left they go to "Niet overgenomen".
-- **Budget lines** with an estimate only, never an actual amount, also when the document says it was paid. The model reads the amount, and code drops it unless it appears in the cited row (the exception to §7.9). An earlier event's amount isn't scaled to visitors. Without an amount the item goes to "Niet overgenomen".
+- **Budget lines** with an estimate only, never an actual amount, also when the document says it was paid. The model reads the amount, and code drops it unless it appears in the cited row (the exception to §7.9). An earlier event's amount isn't scaled to visitors. Without an amount the item goes to "Niet overgenomen". The same title with two amounts in one kind of source (two "Drank" rows) is two lines.
 - **Suppliers.** A known name is reused; a new one is created with its category and contact details. Switched off, its budget line is added without it. Without a cost it is only added to the organization's list. An archived supplier isn't linked, and the item says so.
 - **Promotion.** A normal task with the Promotie label, since a document can't cite the catalogue (§7.11). Publiek fields that are still empty are proposed too. No other labels are proposed.
 - **The event.** Description, location, expected attendance, build-up and teardown, when they are still empty.
@@ -887,7 +888,7 @@ Organizers already have most of an event on paper: last year's script, a budget 
 
 **The automatic task suggestions** wait until the review is finished, so Mila looks for what is still missing.
 
-**Evals:** a script, a budget spreadsheet, a meeting report, and all three together. They decide whether `gpt-5.4-mini` is good enough.
+**Evals:** a script, a budget spreadsheet, a meeting report, and all three together. They decide whether `gpt-5.4-mini` is good enough. **Result (2 December 2026):** of 29 code checks, a run fails 0 to 2, a different one each time (a missed task, a date that wasn't moved): the model varies, the planner's rules hold. Kept for now, as every proposal is checked by the organizer; whether a stronger model is worth its price is still open.
 
 ---
 

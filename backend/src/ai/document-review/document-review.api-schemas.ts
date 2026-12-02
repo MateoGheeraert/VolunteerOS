@@ -43,6 +43,8 @@ export const documentReviewSchema = z
     run: aiRunSchema.nullable(),
     /** The event moved since Mila read: the review can't be finished before she reads again. */
     datesChanged: z.boolean(),
+    /** The hours shifts may fall in now, without a build-up or teardown that is only proposed. */
+    hours: z.object({ startsAt: dateTimeOutput, endsAt: dateTimeOutput }),
     documents: z.array(
       z
         .object({

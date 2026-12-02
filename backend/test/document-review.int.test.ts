@@ -649,4 +649,27 @@ describe('the review', () => {
     expect((await admin.post(url('/finish'), { runId, accepted: [] })).status).toBe(409);
     expect((await admin.post(url('/read-again'))).status).toBe(409);
   });
+
+  it('is not there for another organization', async () => {
+    const { runId, review } = await readEverything();
+    const stranger = t.client();
+    await stranger.signUp('Sam', 'sam@example.com');
+    await stranger.createOrganization('Andere');
+    expect((await stranger.get(url())).status).toBe(404);
+    expect((await stranger.post(url('/read-again'))).status).toBe(404);
+    const finish = await stranger.post(url('/finish'), {
+      runId,
+      accepted: review.proposals.map(({ id }) => id),
+    });
+    expect(finish.status).toBe(404);
+    expect((await proposalsOf()).every(({ status }) => status === 'pending')).toBe(true);
+  });
+
+  it('gives the hours shifts may fall in without what is only proposed', async () => {
+    await readEverything();
+    expect((await admin.get(url())).body.hours).toEqual({
+      startsAt: '2030-12-12T13:00:00.000Z',
+      endsAt: '2030-12-12T22:00:00.000Z',
+    });
+  });
 });
