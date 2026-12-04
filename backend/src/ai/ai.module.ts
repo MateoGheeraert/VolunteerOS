@@ -4,6 +4,7 @@ import { BudgetModule } from '../features/budget/budget.module.js';
 import { EventsModule } from '../features/events/events.module.js';
 import { PlanningModule } from '../features/planning/planning.module.js';
 import { PromotionModule } from '../features/promotion/promotion.module.js';
+import { SuppliersModule } from '../features/suppliers/suppliers.module.js';
 import { TasksModule } from '../features/tasks/tasks.module.js';
 import { AiClient } from './ai-client.service.js';
 import { AiUsageService } from './ai-usage.service.js';
@@ -16,6 +17,13 @@ import { AiAvailabilityModule } from './availability/ai-availability.module.js';
 import { BudgetReviewController } from './budget-review/budget-review.controller.js';
 import { BudgetReviewRunner } from './budget-review/budget-review.runner.js';
 import { BudgetReviewService } from './budget-review/budget-review.service.js';
+import {
+  DocumentReviewAvailabilityController,
+  DocumentReviewController,
+} from './document-review/document-review.controller.js';
+import { DocumentReviewRepository } from './document-review/document-review.repository.js';
+import { DocumentReviewRunner } from './document-review/document-review.runner.js';
+import { DocumentReviewService } from './document-review/document-review.service.js';
 import { AI_MODEL_RESOLVER, createModelResolver } from './model-resolver.js';
 import { PromotionPlanController } from './promotion-plan/promotion-plan.controller.js';
 import { PromotionPlanRunner } from './promotion-plan/promotion-plan.runner.js';
@@ -52,6 +60,7 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     BudgetModule,
     PlanningModule,
     PromotionModule,
+    SuppliersModule,
   ],
   controllers: [
     AiEventController,
@@ -63,6 +72,8 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     ShiftSuggestionsController,
     AllocationController,
     RuleDraftsController,
+    DocumentReviewController,
+    DocumentReviewAvailabilityController,
   ],
   providers: [
     {
@@ -89,6 +100,9 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     AllocationRunner,
     AllocationInputs,
     RuleDraftsService,
+    DocumentReviewRepository,
+    DocumentReviewService,
+    DocumentReviewRunner,
   ],
 })
 export class AiModule {}

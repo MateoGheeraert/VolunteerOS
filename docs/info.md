@@ -718,7 +718,7 @@ Her proposals are two new suggestion kinds:
 
 **The organizer's instruction.** It is in the context as `[R]` and cited as `request`; the rules for it are added to the system prompt only when there is one, so reviews without one keep the plain prompt. What it rules out is not proposed (a verdict with `stillNeeded`/`applies` false); what it names as new becomes a line with origin `request` ("Op jouw vraag"). A new review replaces the lines still open; added and rejected ones stay, and an explicit instruction may bring back a rejected line.
 
-**Amounts are estimates only, and every amount is backed.** Mila never fills in an actual amount, and she never approves or pays anything. The amount of a proposed line comes from code, never from the model. The model only names what it is based on:
+**Amounts are estimates only, and every amount is backed.** Mila never fills in an actual amount, and she never approves or pays anything. The amount of a proposed line comes from code, never from the model (a document review is the one exception: §7.12). The model only names what it is based on:
 
 - **The previous edition's actual amount** of a line, scaled by the number of visitors when the line grows with visitors (drinks, food, tickets): "Kerstmarkt 2025: € 782 bij 720 bezoekers → ~€ 870 bij 800". Fixed costs (the tent, the permit, the posters) keep last year's amount. The card shows the calculation. Without both visitor numbers nothing is scaled.
 - **A richtprijs** from Mila's checklist (below): a range, shown as "richtprijs € 100–€ 350 — vraag een offerte". The proposed estimate is the middle of the range.
@@ -838,6 +838,58 @@ Volunteer organizers promote their event with whatever they did last year. Mila 
 
 Out of scope: writing the posts' text (a separate card), ratings, program and practical info.
 
+### 7.12 Mila: an Event from Documents (decided 1 December 2026, built: cards 136–141)
+
+Organizers already have most of an event on paper: last year's script, a budget spreadsheet, the report of a first meeting. When creating an event they give Mila those **source documents**, and she proposes what they say as tasks, planning, promotion, budget and suppliers. In one **document review** the organizer chooses what is added. (Card 136; it replaces the spreadsheet import of card 110, so column mapping, volunteer import and creating a past-edition event are dropped.)
+
+**Input.** The new-event form gets an optional field "Documenten voor Mila".
+
+- Up to 3 files: `.docx`, `.xlsx`, `.csv` or `.txt`. PDF and the old Office formats come later.
+- Each file is marked "Over dit evenement" or "Over een vorig evenement". The organizer says so, because a wrong guess would make every date wrong. An earlier event need not exist in VolunteerOS, so this is apart from the previous edition.
+- A text field (2,000 characters) for context ("dit is een eerste vergadering"). Mila can cite it: it steers her, rules things out ("dit jaar geen tombola") and can state facts.
+- When sources disagree, the text field wins, then files about this event, then files about an earlier event.
+- The files always stay in the event's files, also when nothing is added.
+- The files are sent after the event is created. A failed upload offers "Opnieuw" or "Verder zonder dit bestand". Closing the tab leaves the event without a review, and nothing runs by itself.
+- The field isn't shown when AI or file storage is off.
+- Only at creation for now, but tied to the event, so a later report can follow.
+
+**Reading** — a queued run of its own feature, `document_review` (`src/ai/document-review`, the files read by `src/ai/source-documents`).
+
+- **Our own code turns the files into numbered rows and paragraphs**, so every proposal cites the ones it comes from. OpenAI's file input was rejected: it cuts spreadsheets to 1,000 rows per sheet and gives nothing to cite. The text is content, never instructions to Mila.
+- **Only what the sources say.** Empty parts are for the Mila features that already fill them.
+- **Four model calls side by side** over the same sources: event and Publiek, tasks and promotion, planning, budget and suppliers. One answer with everything may not fit a call's time limit, and a small model skips items in long lists. One failed call fails the run, so a review is never silently incomplete.
+- **Limits:** 100,000 characters over all files, divided so one long file doesn't crowd out the others, and 100 proposals. The review says what was cut ("gelezen tot rij 812").
+- **An unreadable file** (password, corrupt, only images) is named with the reason, and the others are read. When none can be read, or the run fails (also at the monthly cap), the review says why and offers "Opnieuw proberen". A wrong file can't be swapped.
+- **The same item in two files** is one proposal citing both.
+
+**Document review.** One page, "Voorstellen uit je documenten", grouped as Event, Taken, Planning, Promotie, Begroting and Leveranciers. This is the one exception to "in place, no checkboxes" (§11): there can be 100 proposals over five pages, some depend on each other, and the organizer has to see what Mila understood as a whole.
+
+- After creating the event the organizer lands on it and sees her reading live; they can leave. It isn't in the sidebar: the overview has one line of Mila that links to it. Finishing leads to the overview.
+- Sections collapse and have their own on/off switch. Each item shows its values and its source ("Uit: draaiboek.docx, rij 14") with the quoted text.
+- Everything starts on. Nothing can be edited or added here; that is for the event's own pages.
+- One button finishes the review: what is on is added in one transaction, what is off is rejected for good. Leaving before that changes nothing, and everything is on again on return.
+- Until then the proposals show nowhere else.
+- "Niet overgenomen" lists what she couldn't use, with the reason. It can't be selected.
+- An item that exists by the time the review is finished is skipped and closed; it doesn't block the rest. So is a team whose shifts all fall outside the event's hours once a build-up or teardown is switched off; the page shows which shifts fall away or are cut before finishing.
+- Something the event already has when Mila reads (a task of the same name, a filled-in field) goes to "Niet overgenomen" as already there.
+- When the event's dates changed since she read, the review can't be finished until "Opnieuw lezen", which replaces the proposals.
+- Owners, admins and the event's managers. The first to finish wins. Not shown on archived events. There is no undo: items are deleted on their own pages, and the activity log has the proposal as their source.
+
+**What items become:**
+
+- **Tasks.** From a file about this event: a member matched by name, else the name as typed, and unassigned when it is unclear; what the document calls done comes in as done. From an earlier event: unassigned, with "Vorige keer: {name}" in the description, and always to do. Something a person does during the event ("Jan haalt ijs om 21:00") is a task on that day, with the time in its description.
+- **Dates.** Those of this event as written. Those of an earlier event are moved in code by their distance to that event's date, which Mila reads from the document; without it, tasks get no due date and shifts keep their clock time on the first day. "8 weken ervoor" counts back from this event, whichever event the document is about. A date only counts when the cited text says it ("1 december", "1/12"): one the model worked out or made up is dropped. A year that puts a date far from the event its document is about is one the model got wrong: then only the day and month count ("tegen 1 oktober" in a 2025 script is 1 October 2025, never 2026). A due date already past is dropped.
+- **Planning.** Teams with shifts. People named in a shift only count towards its capacity: no volunteers or assignments are created. Shifts are cut to the event's hours as in §7.7.1; with less than an hour left they go to "Niet overgenomen".
+- **Budget lines** with an estimate only, never an actual amount, also when the document says it was paid. The model reads the amount, and code drops it unless it appears in the cited row (the exception to §7.9). An earlier event's amount isn't scaled to visitors. Without an amount the item goes to "Niet overgenomen". The same title with two amounts in one kind of source (two "Drank" rows) is two lines.
+- **Suppliers.** A known name is reused; a new one is created with its category and contact details. Switched off, its budget line is added without it. Without a cost it is only added to the organization's list. An archived supplier isn't linked, and the item says so.
+- **Promotion.** A normal task with the Promotie label, since a document can't cite the catalogue (§7.11). Publiek fields that are still empty are proposed too. No other labels are proposed.
+- **The event.** Description, location, expected attendance, build-up and teardown, when they are still empty.
+- **Timetable lines** ("18:00 deuren open") are skipped until events have a timetable (card 135): one line in "Niet overgenomen".
+
+**The automatic task suggestions** wait until the review is finished, so Mila looks for what is still missing.
+
+**Evals:** a script, a budget spreadsheet, a meeting report, and all three together. They decide whether `gpt-5.4-mini` is good enough. **Result (2 December 2026):** of 29 code checks, a run fails 0 to 2, a different one each time (a missed task, a date that wasn't moved): the model varies, the planner's rules hold. Kept for now, as every proposal is checked by the organizer; whether a stronger model is worth its price is still open.
+
 ---
 
 ## 8. P1 — First Major Release
@@ -955,7 +1007,7 @@ None of these are required to validate the MVP.
 1. Admin creates organization.
 2. Admin invites another organizer.
 3. Event Manager creates event.
-4. Manager enters event details.
+4. Manager enters event details, and may give Mila documents to set up the rest from (§7.12).
 5. Manager creates tasks.
 6. Manager creates teams and shifts.
 7. Manager publishes volunteer signup.
@@ -1217,7 +1269,7 @@ AI features should use:
 
 **The same everywhere (decided 1 December 2026):**
 
-- **Where:** her bar above the content, her proposals in place (list, board, table or timeline), dashed and with the badge "Voorstel van {name}". No side panel and no checkboxes to select.
+- **Where:** her bar above the content, her proposals in place (list, board, table or timeline), dashed and with the badge "Voorstel van {name}". No side panel and no checkboxes to select. One exception: the document review (§7.12) is a page of its own where the organizer switches proposals on and off.
 - **Words and icons:** Plus "Toevoegen" for something new, Check "Overnemen" for a change to something that exists, Pencil "Bewerken en toevoegen" (a dialog), X "Niet nodig", and "Alles toevoegen (n)" in the bar. No success toast: the item appearing in place is the feedback.
 - **Voice:** she speaks in the first person, and her name always comes from `{name}`. Help text without her picture next to it is neutral.
 - **Archived events:** she isn't shown at all, and the backend refuses every request to her and every accept with a 409.
@@ -1240,7 +1292,7 @@ How the agent works (`backend/src/ai`):
   - Drafting (`task_drafting`, `rule_drafting`) runs while the organizer waits, as a run without a job.
   - The page learns that a run started or ended through Server-Sent Events (`GET /events/:id/ai/stream`). Next.js proxies that stream (`app/api/events/[eventId]/ai/stream`), so Nest stays private. Postgres LISTEN/NOTIFY carries the updates between backend instances.
 - **One shape per feature.** Each feature has its own folder with a thin controller and service, `*.api-schemas.ts` (HTTP), `*.output-schema.ts` (what the model returns) and pure context, prompt and plan files. A queued feature adds a `FeatureRunner` (`load`, one `generate`, `persist`); `AiRunExecutor` does what is the same for all. Asking is `POST /events/:id/ai/<feature>`, accepting is under `<feature>/accept…`, rejecting is shared.
-- **One call, context gathered in code.**
+- **One call, context gathered in code.** (The document review, §7.12, makes four side by side.)
   - A context builder turns the event, its previous edition, its tasks, the agent's memory and earlier answers into numbered records (E, P1, T1, M1). Ids never reach the model.
   - The model returns one Zod-validated object.
   - Tool calling is for the chat later; MCP is not planned yet.
@@ -1250,7 +1302,7 @@ How the agent works (`backend/src/ai`):
   - At most 3 questions are open per event.
   - A field is never overwritten.
   - Due dates are counted back from the event start.
-- **Suggestions (`ai_suggestion`).** One table for every kind: `task_suggestion`, `question`, `update_event`, `promo_action` (§7.11), `team_suggestion`, `shift_change`, `planning_rule` and `allocation` (§7.7.1), and `budget_line` and `budget_insight` (§7.9).
+- **Suggestions (`ai_suggestion`).** One table for every kind: `task_suggestion`, `question`, `update_event`, `promo_action` (§7.11), `team_suggestion`, `shift_change`, `planning_rule` and `allocation` (§7.7.1), `budget_line` and `budget_insight` (§7.9), and `document_proposal` (§7.12), which only its document review shows.
   - Payloads are validated per kind when they are saved.
   - A dedup key per event means a rejected suggestion doesn't come back, unless the organizer asks for it again in an instruction (budget, shifts, promotion). A suggestion whose cause went away (the task was created by hand, the field was filled in) is closed as `dismissed_stale`.
   - The agent never changes domain data. Accepting runs the normal service as the organizer, in the same transaction, and the activity log records the suggestion as the change's source (`source_type`, `source_id`).
@@ -1269,6 +1321,7 @@ How the agent works (`backend/src/ai`):
   - `pnpm ai:eval` runs live cases (`src/ai/evals`) against the configured models with code-based checks and a cost limit. They use `generateStructured`, the same function as the app, so timeouts and retries are the same; each configured model is tested on its own, without falling back; `AI_EVAL_ONLY` picks the sets.
   - CI runs it only on pull requests that touch `backend/src/ai`.
   - Bump the prompt version on every prompt change.
+  - **Fixed dates.** Every case sets its own `today`, and the prompt tells the model that date; context builders and planners take `today` as an argument and never read the clock (only the services call `todayInBrussels()`). So a case dated 2026 runs the same in 2030. Keep it that way: a new case states its `today`, and a planner that needs the date gets it passed in. Integration tests that go through the services (which do read the clock) put their events relative to now (`inDays(…)`) or far ahead, never just a few weeks out.
 
 ### Scheduling Engine
 
@@ -1301,7 +1354,7 @@ Keep deployment simple.
 How it works (`src/storage`, `src/features/uploads`):
 
 - **Buckets**: `volunteeros` (production) and `volunteeros-dev` (local development). Credentials are the `R2_*` variables; without them uploads are off and the app works without files. Each bucket needs a CORS rule allowing `PUT` from the app's origin.
-- **Files never pass through Nest or Next.js.** Nest checks the file and signs a 5-minute upload URL; the browser PUTs the file straight to R2 (type and size are signed, so anything else is refused); Nest then checks what arrived and lists it. A file that differs is thrown away.
+- **Uploads and downloads never pass through Nest or Next.js** (Nest only reads the documents Mila reads, §7.12). Nest checks the file and signs a 5-minute upload URL; the browser PUTs the file straight to R2 (type and size are signed, so anything else is refused); Nest then checks what arrived and lists it. A file that differs is thrown away.
 - **Downloads** go through a Next.js route (`/api/events/[eventId]/uploads/[uploadId]`) that asks Nest for a 5-minute signed link, after the access check, and redirects to it. Links are only made on click. Images and PDFs open in the browser; everything else downloads.
 - **Keys** are `orgs/{organizationId}/uploads/{uploadId}`: no file names (they can hold personal data) and one prefix per organization.
 - **Limits** (code constants, `upload-rules.ts`): 25 MB per file; PDF, JPEG, PNG, WebP, HEIC, Word, Excel, PowerPoint, OpenDocument text and spreadsheet, CSV and plain text, with an extension matching the type. SVG and HTML are refused: they can run scripts. 1 GB per organization, counting files still being uploaded.
@@ -1311,7 +1364,7 @@ How it works (`src/storage`, `src/features/uploads`):
 Not built yet, on purpose:
 
 - **Virus scanning** (known debt). Only signed-in organization members upload, script-capable types are refused, and non-image files always download instead of opening. Revisit before volunteers can upload.
-- **Mila reading attachments** (e.g. amounts from receipts): a later AI feature.
+- **Mila reading attachments** (e.g. amounts from receipts): a later AI feature. She will read the documents given when creating an event (§7.12).
 - **Removing an event's or organization's files**: events are archived, not deleted, and organizations can't be deleted, so nothing triggers it yet. It belongs with the GDPR erasure work (§14 Rule 6, §15).
 - Thumbnails, versions and moving a file to another task or event.
 
@@ -1720,7 +1773,7 @@ Design data retention and deletion from the beginning.
 
 - data processing agreements with every provider used;
 - EU data residency;
-- data minimization in the context builders;
+- data minimization in the context builders, and in the quotes from source documents that stay with the proposals (§7.12);
 - `ai_memory` and `ai_suggestion` in the delete-and-anonymize flow.
 
 ---

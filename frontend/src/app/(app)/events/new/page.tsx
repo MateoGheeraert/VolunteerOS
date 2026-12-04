@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EventForm } from '@/features/events/event-form';
 import { editionOptions } from '@/features/events/schemas';
+import { documentsAvailable } from '@/server/ai/queries';
 import { listEvents } from '@/server/events/queries';
 
 export const metadata: Metadata = { title: 'Nieuw evenement' };
@@ -25,6 +26,6 @@ export default async function NewEventPage() {
 
 /** The form needs the existing events to offer as previous editions. */
 async function NewEventForm() {
-  const events = await listEvents();
-  return <EventForm editions={editionOptions(events)} />;
+  const [events, documents] = await Promise.all([listEvents(), documentsAvailable()]);
+  return <EventForm editions={editionOptions(events)} documentsAvailable={documents} />;
 }

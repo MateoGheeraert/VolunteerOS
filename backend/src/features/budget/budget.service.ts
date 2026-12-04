@@ -84,7 +84,9 @@ export class BudgetService {
     const eventId = access.event.id;
     assertWritable(access.event);
     if (input.taskId) await this.assertTask(eventId, input.taskId);
-    if (input.supplierId) await this.suppliers.assertPickable(org.organizationId, input.supplierId);
+    if (input.supplierId) {
+      await this.suppliers.assertPickable(org.organizationId, input.supplierId, tx);
+    }
     const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? [], tx);
 
     const row = await this.budget.insert(tx, eventId, org.userId, {

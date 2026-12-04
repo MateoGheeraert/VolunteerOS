@@ -6,6 +6,22 @@ import {
   BUDGET_REVIEW_PROMPT_VERSION,
   budgetReviewPrompt,
 } from '../budget-review/budget-review.prompt.js';
+import { buildDocumentReviewContext } from '../document-review/document-review.context.js';
+import {
+  budgetAreaSchema,
+  eventAreaSchema,
+  planningAreaSchema,
+  tasksAreaSchema,
+  type DocumentReviewOutput,
+} from '../document-review/document-review.output-schema.js';
+import {
+  planDocumentReview,
+  type DocumentReviewPlan,
+} from '../document-review/document-review.plan.js';
+import {
+  DOCUMENT_REVIEW_PROMPT_VERSION,
+  DOCUMENT_REVIEW_SYSTEM,
+} from '../document-review/document-review.prompt.js';
 import { buildPromotionPlanContext } from '../promotion-plan/promotion-plan.context.js';
 import { promotionPlanOutputSchema } from '../promotion-plan/promotion-plan.output-schema.js';
 import { planPromotionActions } from '../promotion-plan/promotion-plan.plan.js';
@@ -47,7 +63,8 @@ import {
   TASK_SUGGESTIONS_SYSTEM,
 } from '../task-suggestions/task-suggestions.prompt.js';
 import { BUDGET_REVIEW_CASES } from './budget-review.fixtures.js';
-import { evalCase, showDropped, type EvalHarness } from './eval-harness.js';
+import { DOCUMENT_REVIEW_CASES } from './document-review.fixtures.js';
+import { evalCase, showDropped, type EvalCase, type EvalHarness } from './eval-harness.js';
 import { NOTES_CASES, RULE_TEXT_CASES, SHIFT_SUGGESTION_CASES } from './planning.fixtures.js';
 import {
   differentPicks,
@@ -68,7 +85,76 @@ export async function runEvalSets(evals: EvalHarness): Promise<void> {
   await ruleTexts(evals);
   await notes(evals);
   await budgetReviews(evals);
+  await documentReviews(evals);
 }
+
+/** Areas without anything in them, for the calls a case doesn't make. */
+const NOTHING_READ: DocumentReviewOutput = {
+  event: {
+    earlierEvents: [],
+    description: null,
+    location: null,
+    expectedAttendance: null,
+    buildUpStart: null,
+    teardownEnd: null,
+    audiences: null,
+    audienceDescription: null,
+    ages: null,
+    region: null,
+    entryPrice: null,
+    pitch: null,
+    promotionBudget: null,
+  },
+  tasks: { tasks: [] },
+  planning: { teams: [] },
+  budget: { lines: [], suppliers: [] },
+};
+const AREA_SCHEMAS = {
+  event: eventAreaSchema,
+  tasks: tasksAreaSchema,
+  planning: planningAreaSchema,
+  budget: budgetAreaSchema,
+};
+
+const documentReviews = (evals: EvalHarness) =>
+  evals.run(
+    'document_review',
+    DOCUMENT_REVIEW_PROMPT_VERSION,
+    DOCUMENT_REVIEW_CASES.map(
+      ({
+        name,
+        area,
+        input,
+        state,
+        earlierEvents,
+        checks,
+      }): EvalCase<unknown, DocumentReviewPlan> => {
+        const { prompts, refs, memberRefs } = buildDocumentReviewContext(input);
+        return {
+          name,
+          checks,
+          schema: AREA_SCHEMAS[area],
+          system: DOCUMENT_REVIEW_SYSTEM,
+          prompt: prompts[area],
+          plan: (output) => {
+            const event = { ...NOTHING_READ.event, earlierEvents };
+            return planDocumentReview({ ...NOTHING_READ, event, [area]: output }, refs, {
+              ...state,
+              memberRefs,
+            });
+          },
+          show: (plan) => [
+            ...plan.proposals.map(
+              ({ payload, citations }) =>
+                `${JSON.stringify(payload)} ← ${citations.map(({ label }) => label).join('; ')}`,
+            ),
+            ...plan.notTaken.map(({ title, reason }) => `not taken (${reason}): ${title}`),
+            ...showDropped(plan.dropped),
+          ],
+        };
+      },
+    ),
+  );
 
 const taskSuggestions = (evals: EvalHarness) =>
   evals.run(

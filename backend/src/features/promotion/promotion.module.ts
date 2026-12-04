@@ -13,6 +13,7 @@ import { PromotionService } from './promotion.service.js';
   controllers: [PromotionController],
   providers: [PromotionService, PromotionRepository],
   // Mila's plan and the overview read the Publiek and the Promotie tasks.
-  exports: [PromotionRepository],
+  // Finishing a document review saves the Publiek through the service.
+  exports: [PromotionRepository, PromotionService],
 })
 export class PromotionModule {}

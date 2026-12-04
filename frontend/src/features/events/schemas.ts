@@ -43,6 +43,8 @@ const attendance = z
 
 export const eventFormSchema = z
   .object({
+    /** Only when creating: documents for Mila follow (docs/info.md §7.12). */
+    withDocuments: z.boolean().optional(),
     name: z
       .string()
       .trim()

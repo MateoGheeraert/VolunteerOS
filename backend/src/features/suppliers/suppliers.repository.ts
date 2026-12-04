@@ -64,8 +64,12 @@ export class SuppliersRepository {
       .orderBy(asc(sql`lower(${supplier.name})`));
   }
 
-  async find(organizationId: string, supplierId: string): Promise<SupplierRow | undefined> {
-    const [row] = await this.db
+  async find(
+    organizationId: string,
+    supplierId: string,
+    db: DbExecutor = this.db,
+  ): Promise<SupplierRow | undefined> {
+    const [row] = await db
       .select()
       .from(supplier)
       .where(

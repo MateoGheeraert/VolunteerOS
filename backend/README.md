@@ -246,13 +246,15 @@ Exceptions:
 
 Files live in Cloudflare R2, behind the [`FileStorage`](src/storage/file-storage.ts) interface (S3 API). Tests replace it with an in-memory fake ([test/fake-file-storage.ts](test/fake-file-storage.ts)); without the `R2_*` variables it is disabled and upload routes answer 503.
 
-The bytes never pass through Nest:
+Uploads and downloads never pass through Nest:
 
 1. `POST /events/:eventId/uploads` checks type, size, permission and the organization's 1 GB, adds a `pending` row and returns a signed PUT URL (5 minutes; `Content-Type` and `Content-Length` are signed).
 2. The browser PUTs the file to that URL.
 3. `POST /events/:eventId/uploads/:uploadId/confirm` checks the stored object matches, marks the row `ready` and logs `created`. Only `ready` files are listed.
 
 Downloads: `GET .../:uploadId/download` returns a 5-minute signed URL. The browser reaches it through a Next.js route that redirects ([frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts](../frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts)), the second place the browser gets something from Nest besides the AI stream.
+
+The one time Nest reads a file itself is for Mila: `readSourceDocuments` ([src/ai/source-documents](src/ai/source-documents)) turns Word, Excel, CSV and text files into numbered rows and paragraphs. Our own small readers on `yauzl` (zip, streamed and size-checked), `saxes` (XML, no entities) and `papaparse` (CSV): the ready-made ones are unmaintained or don't give row and paragraph numbers, and none limit how far a zip unpacks.
 
 The rules (types, limits, who may do what) are plain functions in [upload-rules.ts](src/features/uploads/upload-rules.ts). The daily cleanup is [uploads-cleanup.service.ts](src/features/uploads/uploads-cleanup.service.ts).
 

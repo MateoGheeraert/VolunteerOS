@@ -7,7 +7,7 @@ import { AiSuggestionsRepository } from '../../ai/suggestions/ai-suggestions.rep
 import { toSuggestionDto } from '../../ai/suggestions/ai-suggestions.service.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database } from '../../db/database.js';
+import type { Database, Transaction } from '../../db/database.js';
 import type { EventAudienceRow } from '../../db/schema/index.js';
 import { assertWritable } from '../events/event-status.js';
 import { canSeeTask } from '../tasks/task-rules.js';
@@ -115,31 +115,44 @@ export class PromotionService {
     access: EventAccess,
     input: UpdateAudienceInput,
   ): Promise<AudienceDto> {
+    const saved = await this.db.transaction((tx) =>
+      this.updateAudienceInTransaction(tx, org, access, input),
+    );
+    return toAudienceDto(saved);
+  }
+
+  /**
+   * Saves the whole Publiek in the caller's transaction (finishing a document review, where
+   * `scope` carries the proposal as its source).
+   */
+  async updateAudienceInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    access: EventAccess,
+    input: UpdateAudienceInput,
+  ): Promise<EventAudienceRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    const before = await this.promotion.findAudience(eventId);
-    const saved = await this.db.transaction(async (tx) => {
-      const row = await this.promotion.upsertAudience(tx, eventId, {
-        audiences: [...new Set(input.audiences)],
-        description: input.description || null,
-        ageMin: input.ageMin,
-        ageMax: input.ageMax,
-        region: input.region || null,
-        entryPriceCents: input.entryPriceCents,
-        pitch: input.pitch || null,
-        promotionBudgetCents: input.promotionBudgetCents,
-      });
-      await recordActivity(tx, org, {
-        action: before ? 'updated' : 'created',
-        entityType: 'event_audience',
-        entity: row,
-        before: before ?? null,
-        eventId,
-        values: AUDIENCE_LOGGED_VALUES,
-      });
-      return row;
+    const before = await this.promotion.findAudience(eventId, tx);
+    const row = await this.promotion.upsertAudience(tx, eventId, {
+      audiences: [...new Set(input.audiences)],
+      description: input.description || null,
+      ageMin: input.ageMin,
+      ageMax: input.ageMax,
+      region: input.region || null,
+      entryPriceCents: input.entryPriceCents,
+      pitch: input.pitch || null,
+      promotionBudgetCents: input.promotionBudgetCents,
     });
-    return toAudienceDto(saved);
+    await recordActivity(tx, scope, {
+      action: before ? 'updated' : 'created',
+      entityType: 'event_audience',
+      entity: row,
+      before: before ?? null,
+      eventId,
+      values: AUDIENCE_LOGGED_VALUES,
+    });
+    return row;
   }
 }
 

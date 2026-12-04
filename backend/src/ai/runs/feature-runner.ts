@@ -23,7 +23,7 @@ export interface RunContext {
 export type Ask = <T>(request: StructuredPrompt<T> & { promptVersion: string }) => Promise<T>;
 
 /**
- * One queued feature: read what it needs, ask the model once, save the result. AiRunExecutor does
+ * One queued feature: read what it needs, ask the model (once, a few areas at most), save the result. AiRunExecutor does
  * the rest (the event, the transaction, telling the open pages). Building the prompt and turning
  * the model's output into rows are pure functions next to the runner, so other callers (a chat
  * tool) can use them too.
@@ -31,7 +31,7 @@ export type Ask = <T>(request: StructuredPrompt<T> & { promptVersion: string }) 
 export interface FeatureRunner<Loaded = unknown, Output = unknown> {
   /** Reads what the prompt needs. Throws RunNotPossibleError when the run can't be done. */
   load(context: RunContext): Promise<Loaded>;
-  /** The run's one model call. */
+  /** The run's model call; the document review makes one per area, side by side. */
   generate(ask: Ask, loaded: Loaded, context: RunContext): Promise<Output>;
   /**
    * Saves the result, planned against the event as it is now: the organizer may have changed it

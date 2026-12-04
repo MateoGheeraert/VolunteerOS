@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { MAX_BUDGET_CENTS } from '../db/schema/budget.js';
 import type { AiSuggestionKind } from '../db/schema/index.js';
 import { planningRuleKindEnum } from '../db/schema/planning.js';
+import { promotionAudienceEnum } from '../db/schema/promotion.js';
+import { supplierCategoryEnum } from '../db/schema/suppliers.js';
+import { UNREADABLE_REASONS } from './source-documents/source-document.js';
 
 /**
  * Shapes stored in the AI tables' JSON columns. The schema files import the types; the services
@@ -17,7 +20,8 @@ export const citationSchema = z.object({
   // `catalog`: a promotion action; `team`, `shift`: the previous edition's or this event's;
   // `catalogue`: a staffing rule of thumb; `note`: a volunteer's note on their application;
   // `request`: what the organizer asked Mila for; `budget_entry`: a budget line;
-  // `checklist`: an item of the typical event costs.
+  // `checklist`: an item of the typical event costs; `document`: a row or paragraph of a source
+  // document, whose id is the upload's.
   type: z.enum([
     'event',
     'task',
@@ -30,9 +34,12 @@ export const citationSchema = z.object({
     'request',
     'budget_entry',
     'checklist',
+    'document',
   ]),
   id: z.string(),
   label: z.string(),
+  /** The words it is based on, for a source document. */
+  quote: z.string().optional(),
 });
 export type Citation = z.infer<typeof citationSchema>;
 
@@ -330,6 +337,141 @@ export const allocationPayloadSchema = z.object({
 });
 export type AllocationPayload = z.infer<typeof allocationPayloadSchema>;
 
+// ── The document review (docs/info.md §7.12) ─────────────────────────────────────────────────────
+
+/** Event fields a document can fill in; moments as ISO date-times, the rest as text. */
+export const EVENT_PROPOSAL_FIELDS = [
+  'description',
+  'location',
+  'expectedAttendance',
+  'setupStartsAt',
+  'teardownEndsAt',
+] as const;
+export type EventProposalField = (typeof EVENT_PROPOSAL_FIELDS)[number];
+
+const audienceProposal = <Field extends string, Value extends z.ZodType>(
+  field: Field,
+  value: Value,
+) => z.object({ type: z.literal('audience'), field: z.literal(field), value });
+const audienceProposalSchema = z.discriminatedUnion('field', [
+  audienceProposal('audiences', z.array(z.enum(promotionAudienceEnum.enumValues)).min(1)),
+  audienceProposal('description', z.string().min(1).max(1000)),
+  audienceProposal(
+    'ages',
+    z.object({
+      min: z.number().int().min(0).max(120).nullable(),
+      max: z.number().int().min(0).max(120).nullable(),
+    }),
+  ),
+  audienceProposal('region', z.string().min(1).max(120)),
+  audienceProposal('entryPriceCents', z.number().int().min(0).max(MAX_BUDGET_CENTS)),
+  audienceProposal('pitch', z.string().min(1).max(2000)),
+  audienceProposal('promotionBudgetCents', z.number().int().min(0).max(MAX_BUDGET_CENTS)),
+]);
+export type AudienceProposalField = z.infer<typeof audienceProposalSchema>['field'];
+
+/** `document_proposal`: one thing a source document says, as it would be added to the event. */
+export const documentProposalPayloadSchema = z.union([
+  z.object({
+    type: z.literal('event_field'),
+    field: z.enum(EVENT_PROPOSAL_FIELDS),
+    value: z.string().min(1).max(2000),
+  }),
+  audienceProposalSchema,
+  z.object({
+    type: z.literal('task'),
+    title: z.string().min(1).max(200),
+    description: z.string().max(2500).nullable(),
+    priority: z.enum(['low', 'medium', 'high']),
+    status: z.enum(['todo', 'done']),
+    dueDate: z.iso.date().nullable(),
+    /** A member, or someone without an account (`userId` null). */
+    assignee: z.object({ userId: z.string().nullable(), name: z.string() }).nullable(),
+    /** Gets the Promotie label. */
+    promotion: z.boolean(),
+  }),
+  z.object({
+    type: z.literal('team'),
+    name: z.string().min(1).max(100),
+    description: z.string().max(2000).nullable(),
+    meetingPoint: z.string().max(200).nullable(),
+    shifts: z
+      .array(
+        z.object({
+          startsAt: isoDateTime,
+          endsAt: isoDateTime,
+          capacity: z.number().int().min(1).max(500),
+          requested: requestedTimes,
+        }),
+      )
+      .min(1),
+  }),
+  z.object({
+    type: z.literal('budget_line'),
+    entryType: z.enum(['income', 'expense']),
+    title: z.string().min(1).max(200),
+    /** Never an actual amount, also when the document says it was paid. */
+    estimatedCents: z.number().int().min(1).max(MAX_BUDGET_CENTS),
+    notes: z.string().max(2000).nullable(),
+    /** `id` null: a supplier that is proposed along. An archived one isn't linked. */
+    supplier: z
+      .object({ id: z.uuid().nullable(), name: z.string(), archived: z.boolean() })
+      .nullable(),
+  }),
+  z.object({
+    type: z.literal('supplier'),
+    name: z.string().min(1).max(120),
+    category: z.enum(supplierCategoryEnum.enumValues),
+    contactName: z.string().max(120).nullable(),
+    email: z.string().max(320).nullable(),
+    phone: z.string().max(40).nullable(),
+    website: z.string().max(200).nullable(),
+  }),
+]);
+export type DocumentProposalPayload = z.infer<typeof documentProposalPayloadSchema>;
+
+/**
+ * Why something in a document can't be added: a cost without an amount, a shift without times or
+ * outside the event's hours, a line of the program (events have no timetable yet), or the event
+ * has it already.
+ */
+export const NOT_TAKEN_REASONS = [
+  'no_amount',
+  'no_times',
+  'outside_hours',
+  'timetable',
+  'already_there',
+] as const;
+export type NotTakenReason = (typeof NOT_TAKEN_REASONS)[number];
+
+/** What a run found out next to its proposals (`document_review.result`). */
+export const documentReviewResultSchema = z.object({
+  /** The event's dates it was read for: when they change, the proposals no longer fit. */
+  eventStartsAt: isoDateTime,
+  eventEndsAt: isoDateTime,
+  documents: z.array(
+    z.discriminatedUnion('state', [
+      z.object({ uploadId: z.uuid(), state: z.literal('read') }),
+      z.object({ uploadId: z.uuid(), state: z.literal('cut'), readUpTo: z.string() }),
+      z.object({
+        uploadId: z.uuid(),
+        state: z.literal('unreadable'),
+        reason: z.enum(UNREADABLE_REASONS),
+      }),
+    ]),
+  ),
+  notTaken: z.array(
+    z.object({
+      title: z.string(),
+      reason: z.enum(NOT_TAKEN_REASONS),
+      citations: z.array(citationSchema),
+    }),
+  ),
+  /** Proposals that fell off at the limit. */
+  leftOut: z.number().int(),
+});
+export type DocumentReviewResult = z.infer<typeof documentReviewResultSchema>;
+
 /** The payload schema of each kind: what `ai_suggestion.payload` is checked against. */
 export const SUGGESTION_PAYLOADS = {
   task_suggestion: taskSuggestionPayloadSchema,
@@ -342,4 +484,5 @@ export const SUGGESTION_PAYLOADS = {
   allocation: allocationPayloadSchema,
   budget_line: budgetLinePayloadSchema,
   budget_insight: budgetInsightPayloadSchema,
+  document_proposal: documentProposalPayloadSchema,
 } as const satisfies Record<AiSuggestionKind, z.ZodType>;

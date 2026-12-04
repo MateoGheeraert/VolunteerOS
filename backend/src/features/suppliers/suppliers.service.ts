@@ -8,7 +8,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database } from '../../db/database.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { SupplierRow } from '../../db/schema/index.js';
 import { rethrowUnique } from '../../db/unique-violation.js';
 import {
@@ -100,19 +100,29 @@ export class SuppliersService {
       notes: input.notes ?? null,
     };
     const created = await this.db
-      .transaction(async (tx) => {
-        const row = await this.suppliers.insert(tx, org.organizationId, org.userId, values);
-        await recordActivity(tx, org, {
-          action: 'created',
-          entityType: 'supplier',
-          entity: row,
-          before: null,
-          values: LOGGED_VALUES,
-        });
-        return row;
-      })
+      .transaction((tx) => this.createInTransaction(tx, org, values))
       .catch((error: unknown) => rethrowUnique(error, NAME_INDEX, nameTaken(false)));
     return toSupplierDto(created);
+  }
+
+  /**
+   * Creates the supplier in the caller's transaction (finishing a document review, where
+   * `scope` carries the proposal as its source). The caller checked the name is free.
+   */
+  async createInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    values: SupplierValues,
+  ): Promise<SupplierRow> {
+    const row = await this.suppliers.insert(tx, scope.organizationId, scope.userId, values);
+    await recordActivity(tx, scope, {
+      action: 'created',
+      entityType: 'supplier',
+      entity: row,
+      before: null,
+      values: LOGGED_VALUES,
+    });
+    return row;
   }
 
   async update(
@@ -154,8 +164,13 @@ export class SuppliersService {
    * Checks a supplier may be picked on a budget entry of the organization: it exists and is not
    * archived. (An entry keeps an archived supplier it already has: callers only check a change.)
    */
-  async assertPickable(organizationId: string, supplierId: string): Promise<void> {
-    const row = await this.suppliers.find(organizationId, supplierId);
+  async assertPickable(
+    organizationId: string,
+    supplierId: string,
+    /** The caller's transaction: a supplier made in it counts. */
+    db?: DbExecutor,
+  ): Promise<void> {
+    const row = await this.suppliers.find(organizationId, supplierId, db);
     if (!row) throw new BadRequestException('supplierId: not a supplier of this organization');
     if (row.archivedAt) throw new BadRequestException('supplierId: this supplier is archived');
   }

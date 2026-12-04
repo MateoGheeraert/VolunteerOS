@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DocumentReviewHint } from '@/features/document-review/document-review-hint';
 import { EventStatusBanner } from '@/features/events/event-status-banner';
 import { AskMila } from '@/features/overview/ask-mila';
 import { BudgetCard } from '@/features/overview/budget-card';
@@ -67,6 +68,8 @@ async function EventOverview({ params }: Pick<PageProps<'/events/[eventId]'>, 'p
           )
         }
       />
+      {/* What Mila read in the event's documents, while it waits (docs/info.md §7.12). */}
+      {mila && <DocumentReviewHint eventId={eventId} />}
       {/* Only those who may change the status get Mila's suggestion to. */}
       {canManage && <EventStatusBanner event={event} />}
       {/* Mila's helpers in the cards create tasks with the event's task context. */}

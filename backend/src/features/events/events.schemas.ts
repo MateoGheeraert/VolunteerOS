@@ -58,6 +58,13 @@ const editableFields = {
 
 export const createEventSchema = eventInput
   .pick(editableFields)
+  .extend({
+    /**
+     * Documents for Mila follow (docs/info.md §7.12): her task suggestions wait until their
+     * review is finished, so she looks for what is still missing.
+     */
+    withDocuments: z.boolean().optional(),
+  })
   .refine(endsAfterStart, endsAfterStartIssue)
   .refine(setupBeforeStart, setupBeforeStartIssue)
   .refine(teardownAfterEnd, teardownAfterEndIssue)

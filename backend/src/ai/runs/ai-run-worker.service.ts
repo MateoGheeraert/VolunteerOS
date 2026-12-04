@@ -6,6 +6,7 @@ import type { AiFeature, AiRunRow } from '../../db/schema/index.js';
 import { JobsService, willRetry, type JobData } from '../../jobs/jobs.service.js';
 import { AllocationRunner } from '../allocation/allocation.runner.js';
 import { BudgetReviewRunner } from '../budget-review/budget-review.runner.js';
+import { DocumentReviewRunner } from '../document-review/document-review.runner.js';
 import { AiUnavailableError } from '../generate-structured.js';
 import { PromotionPlanRunner } from '../promotion-plan/promotion-plan.runner.js';
 import { ShiftSuggestionsRunner } from '../shift-suggestions/shift-suggestions.runner.js';
@@ -42,6 +43,7 @@ export class AiRunWorker implements OnApplicationBootstrap {
     shiftSuggestions: ShiftSuggestionsRunner,
     allocation: AllocationRunner,
     budgetReview: BudgetReviewRunner,
+    documentReview: DocumentReviewRunner,
   ) {
     this.runners = {
       task_suggestions: taskSuggestions,
@@ -49,6 +51,7 @@ export class AiRunWorker implements OnApplicationBootstrap {
       shift_suggestions: shiftSuggestions,
       allocation,
       budget_review: budgetReview,
+      document_review: documentReview,
     };
   }
 
