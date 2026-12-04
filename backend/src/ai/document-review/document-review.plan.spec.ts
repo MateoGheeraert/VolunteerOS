@@ -147,6 +147,14 @@ describe('dates', () => {
     expect(resolveDay(null, '2026-12-19')).toBeNull();
   });
 
+  it('reads a year that puts the day far from the event as day and month only', () => {
+    expect(resolveDay('2025-10-01', '2025-12-13')).toBe('2025-10-01');
+    expect(resolveDay('2026-10-01', '2025-12-13')).toBe('2025-10-01');
+    expect(resolveDay('2024-12-12', '2025-12-13')).toBe('2025-12-12');
+    expect(resolveDay('2027-01-10', '2026-12-19')).toBe('2027-01-10');
+    expect(resolveDay('2028-01-10', '2026-12-19')).toBe('2027-01-10');
+  });
+
   it('takes the last one before this event for an earlier event without a year', () => {
     expect(resolveEarlierEvent('12-13', '2026-12-19')).toBe('2025-12-13');
     expect(resolveEarlierEvent('09-13', '2026-12-19')).toBe('2026-09-13');
@@ -332,6 +340,14 @@ describe('tasks', () => {
     expect(payloads([tent])[0]).toMatchObject({ dueDate: null });
   });
 
+  it('moves a date of an earlier event only once when the model gave it the wrong year', () => {
+    const tent = task({ title: 'Tent huren', cites: ['B2'], dueDate: '2026-12-01' });
+    const earlierEvents = [{ document: 'B', date: '2025-12-13', cites: ['B1'] }];
+    expect(payloads([tent], [THIS, EARLIER], { earlierEvents })[0]).toMatchObject({
+      dueDate: '2026-12-07',
+    });
+  });
+
   it('keeps the dates of this event, and drops those already past', () => {
     const [soon, past, before, step] = payloads([
       task({ title: 'a', cites: ['A1'], dueDate: '12-01' }),
@@ -441,6 +457,16 @@ describe('teams and shifts', () => {
     expect(plan.proposals.map(({ payload }) => payload)).toMatchObject([
       { type: 'event_field', field: 'setupStartsAt', value: '2026-12-18T16:00:00.000Z' },
       { type: 'team', shifts: [{ startsAt: '2026-12-18T17:00:00.000Z' }] },
+    ]);
+  });
+
+  it('keeps the build-up of an earlier event when the model gave it the wrong year', () => {
+    const plan = planTeams([], {
+      earlierEvents: [{ document: 'Document B', date: '2025-12-13', cites: ['B1'] }],
+      buildUpStart: { date: '2026-12-12', time: '17:00', cites: ['B5'] },
+    });
+    expect(plan.proposals.map(({ payload }) => payload)).toMatchObject([
+      { type: 'event_field', field: 'setupStartsAt', value: '2026-12-18T16:00:00.000Z' },
     ]);
   });
 

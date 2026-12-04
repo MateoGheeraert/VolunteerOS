@@ -264,7 +264,10 @@ export const DOCUMENT_REVIEW_CASES: DocumentReviewEvalCase[] = [
     },
   ]),
   scriptCase('tasks', [
-    { name: 'the tent', pass: (plan) => taskLike(plan, /tent/i) !== undefined },
+    {
+      name: 'the tent by 1 October, moved to this year',
+      pass: (plan) => taskLike(plan, /tent/i)?.dueDate === '2026-10-07',
+    },
     {
       name: 'the permit 8 weeks before',
       pass: (plan) => taskLike(plan, /vergunning/i)?.dueDate === '2026-10-24',

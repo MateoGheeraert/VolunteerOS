@@ -15,23 +15,29 @@ const isDay = (day: string): boolean => {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
 };
 
+/** Whether a day is close enough to `anchor` to be about that event. */
+const nearAnchor = (day: string, anchor: string): boolean => {
+  const distance = daysBetween(anchor, day);
+  return distance >= -DAYS_BEFORE && distance <= DAYS_AFTER;
+};
+
 /**
  * "2025-12-01", or "12-01" when the document gives no year: then the one around `anchor`, the day
- * of the event the document is about. Null when it isn't a date, or there is nothing to go by.
+ * of the event the document is about. A year that puts the day far from that event is one the
+ * model got wrong ("tegen 1 oktober" in a 2025 script read as 2026-10-01): then only its day and
+ * month count. Null when it isn't a date, or there is nothing to go by.
  */
 export function resolveDay(text: string | null, anchor: string | null): string | null {
   const value = text?.trim() ?? '';
-  if (isDay(value)) return value;
-  if (!/^\d{2}-\d{2}$/.test(value) || !anchor) return null;
+  if (isDay(value) && (!anchor || nearAnchor(value, anchor))) return value;
+  const monthDay = isDay(value) ? value.slice(5) : value;
+  if (!/^\d{2}-\d{2}$/.test(monthDay) || !anchor) return null;
   const year = Number(anchor.slice(0, 4));
   return (
     [year, year - 1, year + 1]
-      .map((candidate) => `${candidate}-${value}`)
+      .map((candidate) => `${candidate}-${monthDay}`)
       .filter(isDay)
-      .find((day) => {
-        const distance = daysBetween(anchor, day);
-        return distance >= -DAYS_BEFORE && distance <= DAYS_AFTER;
-      }) ?? null
+      .find((day) => nearAnchor(day, anchor)) ?? null
   );
 }
 
