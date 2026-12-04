@@ -43,7 +43,12 @@ export function SignupForm() {
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : '/login';
 
   return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-6">
+    <form
+      method="post"
+      onSubmit={(event) => void onSubmit(event)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl">{t('auth.signupTitle')}</h1>
         <p className="text-muted-foreground">{t('auth.signupSubtitle')}</p>

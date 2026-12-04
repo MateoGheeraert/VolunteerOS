@@ -51,7 +51,12 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-6">
+    <form
+      method="post"
+      onSubmit={(event) => void onSubmit(event)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <h1 className="text-2xl">{t('auth.resetTitle')}</h1>
       <Field data-invalid={!!form.formState.errors.newPassword}>
         <FieldLabel htmlFor="newPassword">{t('auth.newPassword')}</FieldLabel>
