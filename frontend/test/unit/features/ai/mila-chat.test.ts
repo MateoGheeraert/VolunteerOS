@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { MilaChatSource } from '@/api/generated/types.gen';
-import { answerParts, readLines, sourceHref, streamingText } from '@/features/mila-chat/chat-view';
+import {
+  answerMarkdown,
+  isSourceLink,
+  sourceHref,
+  streamingText,
+  toChatMessages,
+} from '@/features/mila-chat/chat-view';
 
 const EVENT = '11111111-1111-4111-8111-111111111111';
 const source = (ref: string, type: MilaChatSource['type'], id = 'abc'): MilaChatSource => ({
@@ -26,27 +32,53 @@ describe('a source links to its item', () => {
   });
 });
 
-describe("Mila's answer, as text and source chips", () => {
-  const sources = [source('B1', 'budget_entry'), source('T3', 'task')];
+describe("Mila's answer, with her sources as links the chat shows as chips", () => {
+  const sources = [source('B1', 'budget_entry', 'b-1'), source('T3', 'task')];
 
-  it('puts a chip where a marker was', () => {
-    expect(answerParts('Het bier kost € 480 [B1]. Klaar.', sources)).toEqual([
-      { kind: 'text', text: 'Het bier kost € 480' },
-      { kind: 'source', source: sources[0] },
-      { kind: 'text', text: '. Klaar.' },
-    ]);
+  it('puts a link to the item where a marker was', () => {
+    expect(answerMarkdown('Het bier kost € 480 [B1]. Klaar.', sources)).toBe(
+      `Het bier kost € 480 [Label B1](/events/${EVENT}/budget?entry=b-1). Klaar.`,
+    );
   });
 
   it('reads several refs in one marker, and drops the ones it has no source for', () => {
-    expect(answerParts('Zie [B1, X9, T3]', sources)).toEqual([
-      { kind: 'text', text: 'Zie' },
-      { kind: 'source', source: sources[0] },
-      { kind: 'source', source: sources[1] },
-    ]);
+    expect(answerMarkdown('Zie [B1, X9, T3]', sources)).toBe(
+      `Zie [Label B1](/events/${EVENT}/budget?entry=b-1) [Label T3](/events/${EVENT}/tasks)`,
+    );
   });
 
-  it('leaves text without markers alone', () => {
-    expect(answerParts('Dag!', [])).toEqual([{ kind: 'text', text: 'Dag!' }]);
+  it("keeps a label's brackets from breaking the link", () => {
+    const odd = { ...source('B1', 'budget_entry', 'b-1'), label: 'Tent [groot]' };
+    expect(answerMarkdown('Zie [B1]', [odd])).toBe(
+      `Zie [Tent \\[groot\\]](/events/${EVENT}/budget?entry=b-1)`,
+    );
+  });
+
+  it('tells her source links from other links', () => {
+    expect(isSourceLink(`/events/${EVENT}/tasks`)).toBe(true);
+    expect(isSourceLink('/suppliers/l-1')).toBe(true);
+    expect(isSourceLink('https://example.com')).toBe(false);
+    expect(isSourceLink('//example.com')).toBe(false);
+  });
+});
+
+describe('a stored conversation, as chat messages', () => {
+  it('gives a question its text and an answer its saved form', () => {
+    const answer = {
+      id: 'a',
+      role: 'assistant' as const,
+      content: 'Dag',
+      sources: [],
+      status: 'done' as const,
+      failureReason: null,
+      createdAt: '2026-12-08T10:00:00.000Z',
+    };
+    expect(
+      toChatMessages([{ ...answer, id: 'q', role: 'user', content: 'Hallo' }, answer]),
+    ).toEqual([
+      { id: 'q', role: 'user', parts: [{ type: 'text', text: 'Hallo' }] },
+      { id: 'a', role: 'assistant', parts: [{ type: 'data-answer', id: 'answer', data: answer }] },
+    ]);
   });
 });
 
@@ -55,15 +87,5 @@ describe('her answer while it streams', () => {
     expect(streamingText('Het bier [B1] kost')).toBe('Het bier kost');
     expect(streamingText('Het bier kost € 480 [B')).toBe('Het bier kost € 480');
     expect(streamingText('In [2025] niet')).toBe('In [2025] niet');
-  });
-});
-
-describe('reading the answer stream', () => {
-  it('returns the complete lines and keeps the rest for the next chunk', () => {
-    expect(readLines('{"a":1}\n{"b":2}\n{"c"')).toEqual({
-      lines: ['{"a":1}', '{"b":2}'],
-      rest: '{"c"',
-    });
-    expect(readLines('\n\n')).toEqual({ lines: [], rest: '' });
   });
 });

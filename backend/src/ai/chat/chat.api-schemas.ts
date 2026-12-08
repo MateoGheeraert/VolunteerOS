@@ -1,3 +1,4 @@
+import type { InferUIMessageChunk, UIMessage } from 'ai';
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { dateTimeOutput } from '../../common/schemas.js';
@@ -46,25 +47,27 @@ export const askMilaChatSchema = z
 export type AskMilaChatInput = z.infer<typeof askMilaChatSchema>;
 
 /**
- * One line of the answer stream (`application/x-ndjson`): first `start` with both messages, then
- * `tool` (she reads something) and `text` (a piece of her answer) as they come, and last `done`
- * or `failed` with her saved answer, markers resolved to sources.
+ * The data parts of Mila's answer stream, an AI SDK UI message stream (Server-Sent Events):
+ * `conversation` (transient, first: the conversation the question went to), `reading` (transient:
+ * the tool she is using) and `answer` (last: her saved answer, markers resolved to sources). Her
+ * text streams as ordinary text parts in between.
  */
-export const milaChatEventSchema = z
-  .discriminatedUnion('type', [
-    z.object({
-      type: z.literal('start'),
-      conversation: milaConversationSchema,
-      question: milaMessageSchema,
-      answer: milaMessageSchema,
-    }),
-    z.object({ type: z.literal('tool'), name: z.string() }),
-    z.object({ type: z.literal('text'), delta: z.string() }),
-    z.object({ type: z.literal('done'), answer: milaMessageSchema }),
-    z.object({ type: z.literal('failed'), answer: milaMessageSchema }),
-  ])
-  .meta({ id: 'MilaChatEvent' });
-export type MilaChatEvent = z.infer<typeof milaChatEventSchema>;
+export const milaChatDataSchema = z
+  .object({
+    conversation: milaConversationSchema,
+    reading: z.object({ tool: z.string() }),
+    answer: milaMessageSchema,
+  })
+  .meta({ id: 'MilaChatData' });
+export type MilaChatData = z.infer<typeof milaChatDataSchema>;
+
+/** Her answer as the AI SDK's UI message, with the data parts above. */
+export type MilaUIMessage = UIMessage<never, MilaChatData>;
+
+/** Where her answer is streamed to. */
+export interface MilaChatWriter {
+  write(chunk: InferUIMessageChunk<MilaUIMessage>): void;
+}
 
 export const toMilaMessageDto = (row: MilaMessageRow): MilaMessageDto => ({
   id: row.id,

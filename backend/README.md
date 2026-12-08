@@ -253,7 +253,7 @@ Uploads and downloads never pass through Nest:
 2. The browser PUTs the file to that URL.
 3. `POST /events/:eventId/uploads/:uploadId/confirm` checks the stored object matches, marks the row `ready` and logs `created`. Only `ready` files are listed.
 
-Downloads: `GET .../:uploadId/download` returns a 5-minute signed URL. The browser reaches it through a Next.js route that redirects ([frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts](../frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts)), another place the browser gets something from Nest, besides the AI stream and Mila's chat ([frontend/src/app/api/events/[eventId]/ai/chat/route.ts](../frontend/src/app/api/events/[eventId]/ai/chat/route.ts), her answer as newline-delimited JSON).
+Downloads: `GET .../:uploadId/download` returns a 5-minute signed URL. The browser reaches it through a Next.js route that redirects ([frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts](../frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts)), another place the browser gets something from Nest, besides the AI stream and Mila's chat ([frontend/src/app/api/events/[eventId]/ai/chat/route.ts](../frontend/src/app/api/events/[eventId]/ai/chat/route.ts), her answer as the AI SDK's UI message stream for `useChat`).
 
 The one time Nest reads a file itself is for Mila: `readSourceDocuments` ([src/ai/source-documents](src/ai/source-documents)) turns Word, Excel, CSV and text files into numbered rows and paragraphs. Our own small readers on `yauzl` (zip, streamed and size-checked), `saxes` (XML, no entities) and `papaparse` (CSV): the ready-made ones are unmaintained or don't give row and paragraph numbers, and none limit how far a zip unpacks.
 

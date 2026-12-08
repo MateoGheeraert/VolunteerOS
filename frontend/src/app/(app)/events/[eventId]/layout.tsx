@@ -4,13 +4,19 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EventStatusBadge } from '@/features/events/event-status-badge';
 import { getEvent } from '@/server/events/queries';
 
-/** The event's sections and the way back to the events list live in the sidebar. */
+/**
+ * The event's sections and the way back to the events list live in the sidebar. Mila's tab is her
+ * chat alone: it shows the event's name itself.
+ */
 export default function EventLayout({ children, params }: LayoutProps<'/events/[eventId]'>) {
   return (
     <>
-      <Suspense fallback={<EventHeaderSkeleton />}>
-        <EventHeader params={params} />
-      </Suspense>
+      {/* Mila's chat is the whole page: there the header steps aside (CSS, so nothing waits on the path). */}
+      <div className="[body:has([data-mila-chat])_&]:hidden">
+        <Suspense fallback={<EventHeaderSkeleton />}>
+          <EventHeader params={params} />
+        </Suspense>
+      </div>
       {children}
     </>
   );

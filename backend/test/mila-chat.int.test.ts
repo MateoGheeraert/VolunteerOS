@@ -2,7 +2,7 @@ import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { MilaChatEvent } from '../src/ai/chat/chat.api-schemas.js';
+import type { MilaChatData } from '../src/ai/chat/chat.api-schemas.js';
 import {
   activityLog,
   aiUsage,
@@ -116,20 +116,33 @@ async function budgetLine(id: string, body: object): Promise<string> {
   return (res.body as { id: string }).id;
 }
 
-/** Asks a question and returns the status and the stream's lines. */
+type Chunk = { type: string; data?: unknown; delta?: string };
+
+/**
+ * Asks a question and reads the answer stream (Server-Sent Events of UI message chunks): the
+ * conversation it went to, the tools she read with, her text, and her saved answer.
+ */
 async function ask(client: TestClient, body: object, event = eventId) {
   const res = await client.post(`/api/events/${event}/ai/chat`, body);
-  const events =
+  const chunks =
     res.status === 200
       ? res.text
           .split('\n')
-          .filter((line) => line !== '')
-          .map((line) => JSON.parse(line) as MilaChatEvent)
+          .filter((line) => line.startsWith('data: ') && line !== 'data: [DONE]')
+          .map((line) => JSON.parse(line.slice('data: '.length)) as Chunk)
       : [];
-  return { status: res.status, body: res.body as unknown, events };
+  const data = <K extends keyof MilaChatData>(name: K) =>
+    chunks.filter((c) => c.type === `data-${name}`).map((c) => c.data as MilaChatData[K]);
+  return {
+    status: res.status,
+    body: res.body as unknown,
+    chunks,
+    conversation: data('conversation')[0],
+    reads: data('reading').map((reading) => reading.tool),
+    deltas: chunks.filter((c) => c.type === 'text-delta').map((c) => c.delta),
+    answer: data('answer').at(-1),
+  };
 }
-
-const last = (events: MilaChatEvent[]) => events.at(-1);
 
 describe('asking Mila', () => {
   it('streams an answer that reads the budget with a tool and cites the line it used', async () => {
@@ -138,28 +151,21 @@ describe('asking Mila', () => {
       () => answer('Voor het bier is ', '€ 480,00 geraamd [B1]. ', 'Vorig jaar ook [B7].'),
     ];
 
-    const { status, events } = await ask(admin, { question: 'Hoeveel kost het bier?' });
+    const res = await ask(admin, { question: 'Hoeveel kost het bier?' });
 
-    expect(status).toBe(200);
-    expect(events[0]).toMatchObject({
-      type: 'start',
-      conversation: { title: 'Hoeveel kost het bier?' },
-      question: { role: 'user', content: 'Hoeveel kost het bier?', status: 'done' },
-      answer: { role: 'assistant', status: 'answering' },
-    });
-    expect(events).toContainEqual({ type: 'tool', name: 'get_budget' });
-    expect(events.filter((e) => e.type === 'text').map((e) => e.delta)).toEqual([
+    expect(res.status).toBe(200);
+    expect(res.chunks[0]).toMatchObject({ type: 'start' });
+    expect(res.conversation).toMatchObject({ title: 'Hoeveel kost het bier?' });
+    expect(res.reads).toEqual(['get_budget']);
+    expect(res.deltas).toEqual([
       'Voor het bier is ',
       '€ 480,00 geraamd [B1]. ',
       'Vorig jaar ook [B7].',
     ]);
-    expect(last(events)).toMatchObject({
-      type: 'done',
-      answer: {
-        status: 'done',
-        content: 'Voor het bier is € 480,00 geraamd [B1]. Vorig jaar ook.',
-        sources: [{ ref: 'B1', type: 'budget_entry', id: beerId, eventId, label: 'Bier' }],
-      },
+    expect(res.answer).toMatchObject({
+      status: 'done',
+      content: 'Voor het bier is € 480,00 geraamd [B1]. Vorig jaar ook.',
+      sources: [{ ref: 'B1', type: 'budget_entry', id: beerId, eventId, label: 'Bier' }],
     });
 
     // The second step saw the tool's result.
@@ -176,14 +182,12 @@ describe('asking Mila', () => {
   it('keeps the conversation, and continues it with the earlier messages', async () => {
     script = [() => answer('Dag! Waarmee kan ik helpen?')];
     const first = await ask(admin, { question: 'Hallo Mila' });
-    const start = first.events[0];
-    if (start?.type !== 'start') throw new Error('no start');
-    const conversationId = start.conversation.id;
+    const conversationId = first.conversation!.id;
 
     calls = [];
     script = [() => answer('Graag gedaan.')];
     const second = await ask(admin, { conversationId, question: 'Bedankt' });
-    expect(last(second.events)).toMatchObject({ type: 'done' });
+    expect(second.answer).toMatchObject({ status: 'done' });
     expect(sent(calls[0])).toContain('Hallo Mila');
     expect(sent(calls[0])).toContain('Dag! Waarmee kan ik helpen?');
 
@@ -211,26 +215,27 @@ describe('asking Mila', () => {
       () => answer('Vorig jaar kostte de tent € 760,00 [B1].'),
     ];
 
-    const { events } = await ask(admin, { question: 'Wat kostte de tent vorig jaar?' });
+    const res = await ask(admin, { question: 'Wat kostte de tent vorig jaar?' });
 
     expect(sent(calls[0])).toContain('Kerstmarkt 2025');
     expect(sent(calls[1])).toContain('[B1] Uitgave · Tent');
     expect(sent(calls[1])).not.toContain('0470');
-    expect(last(events)).toMatchObject({
-      type: 'done',
-      answer: { sources: [{ type: 'budget_entry', id: tentId, eventId: previousId }] },
+    expect(res.answer).toMatchObject({
+      status: 'done',
+      sources: [{ type: 'budget_entry', id: tentId, eventId: previousId }],
     });
   });
 
   it('fails with step_limit when she is still reading after 8 steps', async () => {
     script = Array.from({ length: 8 }, () => () => toolCall('get_tasks', {}));
 
-    const { events } = await ask(admin, { question: 'Wat ontbreekt er nog?' });
+    const res = await ask(admin, { question: 'Wat ontbreekt er nog?' });
 
     expect(calls).toHaveLength(8);
-    expect(last(events)).toMatchObject({
-      type: 'failed',
-      answer: { status: 'failed', failureReason: 'step_limit', content: '' },
+    expect(res.answer).toMatchObject({
+      status: 'failed',
+      failureReason: 'step_limit',
+      content: '',
     });
   });
 });
@@ -251,19 +256,16 @@ describe('limits', () => {
       })),
     );
 
-    const { status, events } = await ask(admin, { question: 'Nog eentje?' });
+    const { status, answer: refused } = await ask(admin, { question: 'Nog eentje?' });
 
     expect(status).toBe(200);
     expect(calls).toHaveLength(0);
-    expect(last(events)).toMatchObject({
-      type: 'failed',
-      answer: { failureReason: 'rate_limited' },
-    });
+    expect(refused).toMatchObject({ status: 'failed', failureReason: 'rate_limited' });
 
     // Asking again while refused doesn't push the limit further out.
     await t.db.delete(milaMessage).where(eq(milaMessage.content, 'Antwoord'));
     script = [() => answer('Ja hoor.')];
-    expect(last((await ask(admin, { question: 'En nu?' })).events)).toMatchObject({ type: 'done' });
+    expect((await ask(admin, { question: 'En nu?' })).answer).toMatchObject({ status: 'done' });
   });
 
   it('answers cap_reached once the monthly budget is used up', async () => {
@@ -280,13 +282,10 @@ describe('limits', () => {
       durationMs: 0,
     });
 
-    const { events } = await ask(admin, { question: 'Hoe staat de begroting ervoor?' });
+    const res = await ask(admin, { question: 'Hoe staat de begroting ervoor?' });
 
     expect(calls).toHaveLength(0);
-    expect(last(events)).toMatchObject({
-      type: 'failed',
-      answer: { failureReason: 'cap_reached' },
-    });
+    expect(res.answer).toMatchObject({ status: 'failed', failureReason: 'cap_reached' });
   });
 
   it('refuses on an archived event, before anything streams', async () => {
@@ -302,8 +301,7 @@ describe('limits', () => {
 describe('whose conversation', () => {
   it("is the asker's own: another manager of the event doesn't see it", async () => {
     script = [() => answer('Hallo!')];
-    const start = (await ask(admin, { question: 'Hallo' })).events[0];
-    if (start?.type !== 'start') throw new Error('no start');
+    const start = await ask(admin, { question: 'Hallo' });
 
     const { client: mo, user } = await t.inviteMember(admin, orgId, 'Mo Member', 'mo@example.com');
     await admin.post(`/api/events/${eventId}/members`, { userId: user.id, role: 'manager' });
@@ -312,10 +310,10 @@ describe('whose conversation', () => {
     expect(list.status).toBe(200);
     expect(list.body).toEqual([]);
     const detail = await mo.get(
-      `/api/events/${eventId}/ai/chat/conversations/${start.conversation.id}`,
+      `/api/events/${eventId}/ai/chat/conversations/${start.conversation!.id}`,
     );
     expect(detail.status).toBe(404);
-    const continued = await ask(mo, { conversationId: start.conversation.id, question: 'Ik ook' });
+    const continued = await ask(mo, { conversationId: start.conversation!.id, question: 'Ik ook' });
     expect(continued.status).toBe(404);
   });
 
@@ -331,9 +329,8 @@ describe('whose conversation', () => {
 
   it('deletes softly: gone for the organizer and for Mila, kept in the database', async () => {
     script = [() => answer('Hallo!')];
-    const start = (await ask(admin, { question: 'Hallo' })).events[0];
-    if (start?.type !== 'start') throw new Error('no start');
-    const id = start.conversation.id;
+    const start = await ask(admin, { question: 'Hallo' });
+    const id = start.conversation!.id;
 
     const res = await admin.delete(`/api/events/${eventId}/ai/chat/conversations/${id}`);
     expect(res.status).toBe(204);

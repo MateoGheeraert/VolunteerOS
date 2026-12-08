@@ -1,6 +1,6 @@
 # VolunteerOS frontend
 
-Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, Tailwind v4, shadcn/ui (Radix, "Maia" preset, restyled). Product decisions: [docs/info.md](../docs/info.md).
+Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, Tailwind v4, shadcn/ui (Radix, "Maia" preset, restyled). Mila's chat: the AI SDK's `useChat` with AI Elements (`src/components/mila/elements`, from the shadcn registry `https://elements.ai-sdk.dev/api/registry/<name>.json`; add with `npx shadcn@latest add <url>`, decline overwriting our `ui/` files, and move the new file from `src/components/ai-elements` into `src/components/mila/elements`). Product decisions: [docs/info.md](../docs/info.md).
 
 > Next.js 16 differs from older versions (for example `proxy.ts` replaces `middleware.ts`, and request data must sit behind `<Suspense>`). Its docs ship in `node_modules/next/dist/docs/`; read them before changing routing or caching.
 

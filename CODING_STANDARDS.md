@@ -36,7 +36,7 @@ The structure is in [frontend/README.md](frontend/README.md); the visual style i
 - **Lists people add many lines to** (budget lines) use an inline row instead: Enter adds the line and refocuses the first field. Details go in the line's dialog.
 - **Meaning is shown in the content**: colored signed amounts, badges, text. Rows and cards have no colored side border (`border-l-*` accents).
 - **Colors come from the variables** in `globals.css`, text from `src/messages/nl.json` (Dutch, informal "je").
-- **Mila's UI** uses the building blocks in `src/components/mila`.
+- **Mila's UI** uses the building blocks in `src/components/mila`. Her chat also uses AI Elements (`src/components/mila/elements`, copied in from Vercel's shadcn registry): change those files like our own, and keep them in Mila's style.
 
 ## Tests
 

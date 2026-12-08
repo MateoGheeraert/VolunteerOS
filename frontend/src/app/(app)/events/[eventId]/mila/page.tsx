@@ -3,9 +3,8 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MilaChat } from '@/features/mila-chat/mila-chat';
-import { MilaSidePanel } from '@/features/mila-chat/mila-side-panel';
-import { getManagerTasksContext } from '@/features/tasks/manager-tasks-context';
 import { getMilaConversation, getMilaState, listMilaConversations } from '@/server/ai/queries';
+import { getEvent } from '@/server/events/queries';
 
 export const metadata: Metadata = { title: 'Mila' };
 
@@ -21,8 +20,8 @@ export default function EventMilaPage({
 }
 
 /**
- * The Mila tab (docs/info.md §7.13): her chat about the event, and beside it what she proposes
- * and asks for the tasks. `?gesprek=` opens one of the organizer's conversations; without it a
+ * The Mila tab (docs/info.md §7.13): her chat about the event, the page's full width.
+ * `?gesprek=` opens one of the organizer's conversations; without it a
  * new one starts. Only where Mila shows (managers, AI on, not archived).
  */
 async function EventMila({
@@ -34,34 +33,27 @@ async function EventMila({
   const mila = await getMilaState(eventId);
   if (!mila) notFound();
 
-  const [conversations, tasks] = await Promise.all([
+  const [conversations, event] = await Promise.all([
     listMilaConversations(eventId),
-    getManagerTasksContext(eventId),
+    getEvent(eventId),
   ]);
   // A deleted or unknown conversation starts a new one rather than a 404.
   const open = conversations.find((conversation) => conversation.id === gesprek);
   const current = open ? await getMilaConversation(eventId, open.id) : null;
 
   return (
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-3 lg:items-start">
-      <div className="lg:col-span-2">
-        <MilaChat
-          key={current?.id ?? 'new'}
-          eventId={eventId}
-          conversations={conversations}
-          current={current}
-        />
-      </div>
-      {tasks && <MilaSidePanel state={mila} tasks={tasks} />}
-    </div>
+    <MilaChat
+      key={current?.id ?? 'new'}
+      eventId={eventId}
+      eventName={event.name}
+      conversations={conversations}
+      current={current}
+    />
   );
 }
 
 function MilaSkeleton() {
   return (
-    <div className="grid gap-5 lg:grid-cols-3">
-      <Skeleton className="h-[60vh] rounded-card bg-card lg:col-span-2" />
-      <Skeleton className="h-80 rounded-card bg-card" />
-    </div>
+    <Skeleton className="h-[calc(100dvh-7rem)] min-h-96 rounded-card bg-card md:h-[calc(100dvh-4rem)]" />
   );
 }

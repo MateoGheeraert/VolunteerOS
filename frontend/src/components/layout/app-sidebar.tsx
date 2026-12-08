@@ -31,8 +31,10 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { MilaAvatar } from '@/components/mila';
 import { useMilaShows } from '@/features/ai/use-mila-shows';
 import { parseEventPath } from '@/lib/event-path';
+import { cn } from '@/lib/utils';
 import { BrandLogo } from './brand-logo';
 
 type NavLabel =
@@ -45,6 +47,8 @@ interface NavItem {
   icon: LucideIcon;
   /** Matches only the exact href, not its children (an event's overview). */
   exact?: boolean;
+  /** Mila's own tab: her face for an icon, and her colors. */
+  mila?: boolean;
 }
 
 const ORGANIZATION_NAV: NavItem[] = [
@@ -58,14 +62,17 @@ const ORGANIZATION_NAV: NavItem[] = [
 function eventNav(eventId: string, mila: boolean): NavItem[] {
   const base = `/events/${eventId}`;
   return [
+    // Mila first, the event's work in the middle, its files and settings last.
+    ...(mila
+      ? [{ label: 'eventTabs.mila', href: `${base}/mila`, icon: Sparkles, mila: true } as const]
+      : []),
     { label: 'eventTabs.overview', href: base, icon: LayoutDashboard, exact: true },
-    ...(mila ? [{ label: 'eventTabs.mila', href: `${base}/mila`, icon: Sparkles } as const] : []),
     { label: 'eventTabs.tasks', href: `${base}/tasks`, icon: ListChecks },
     { label: 'eventTabs.planning', href: `${base}/planning`, icon: CalendarClock },
     { label: 'eventTabs.promotion', href: `${base}/promotion`, icon: Megaphone },
-    { label: 'eventTabs.files', href: `${base}/files`, icon: FolderOpen },
     { label: 'eventTabs.budget', href: `${base}/budget`, icon: Wallet },
     { label: 'eventTabs.suppliers', href: `${base}/suppliers`, icon: ShoppingBag },
+    { label: 'eventTabs.files', href: `${base}/files`, icon: FolderOpen },
     { label: 'eventTabs.settings', href: `${base}/settings`, icon: Settings },
   ];
 }
@@ -135,10 +142,14 @@ function NavMenu({
             <SidebarMenuButton
               asChild
               isActive={isActive(pathname, item)}
-              className="h-11 rounded-card px-4 font-semibold data-[active=true]:font-bold data-[active=true]:shadow-soft"
+              className={cn(
+                'h-11 rounded-card px-4 font-semibold data-[active=true]:font-bold data-[active=true]:shadow-soft',
+                item.mila &&
+                  'text-mila-ink hover:bg-mila-tint hover:text-mila-ink data-[active=true]:bg-mila-gradient-soft data-[active=true]:text-mila-ink',
+              )}
             >
               <Link href={item.href} onClick={() => setOpenMobile(false)}>
-                <item.icon />
+                {item.mila ? <MilaAvatar size="xs" /> : <item.icon />}
                 <span>{t(item.label)}</span>
               </Link>
             </SidebarMenuButton>

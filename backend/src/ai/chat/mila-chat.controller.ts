@@ -10,6 +10,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiProduces, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { createUIMessageStream, pipeUIMessageStreamToResponse } from 'ai';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { CurrentEventAccess, OrgScoped, RequireEventAccess } from '../../authz/authz.decorators.js';
@@ -17,11 +18,11 @@ import type { EventAccess } from '../../authz/event-access.service.js';
 import { CurrentOrg, type OrgContext } from '../../authz/org-context.js';
 import {
   askMilaChatSchema,
-  milaChatEventSchema,
+  milaChatDataSchema,
   milaConversationDetailSchema,
   milaConversationSchema,
   type AskMilaChatInput,
-  type MilaChatEvent,
+  type MilaUIMessage,
 } from './chat.api-schemas.js';
 import { MilaChatService } from './mila-chat.service.js';
 
@@ -69,34 +70,32 @@ export class MilaChatController {
   }
 
   /**
-   * Asks Mila a question. Her answer streams as newline-delimited JSON (`MilaChatEvent` per
-   * line). 409 before anything streams on an archived event or when she is off.
+   * Asks Mila a question. Her answer streams as an AI SDK UI message stream (Server-Sent Events,
+   * for `useChat`), with the data parts in `MilaChatData`. 404 and 409 come before anything
+   * streams.
    */
   @Post()
   @RequireEventAccess('manage')
-  @ApiProduces('application/x-ndjson')
-  @ApiResponse({ status: 200, standardSchema: milaChatEventSchema })
+  @ApiProduces('text/event-stream')
+  @ApiResponse({ status: 200, standardSchema: milaChatDataSchema })
   async ask(
     @CurrentOrg() org: OrgContext,
     @CurrentEventAccess() access: EventAccess,
     @Body({ schema: askMilaChatSchema }) body: AskMilaChatInput,
     @Res() res: Response,
   ): Promise<void> {
+    // Errors here (404, 409) go through Nest's filters as usual.
+    const turn = await this.chat.start(org, access, body);
     const stopped = new AbortController();
     res.on('close', () => {
       if (!res.writableFinished) stopped.abort();
     });
-    const send = (event: MilaChatEvent) => {
-      if (!res.headersSent) {
-        res.status(200);
-        res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
-        res.setHeader('cache-control', 'no-cache, no-transform');
-        res.setHeader('x-accel-buffering', 'no');
-      }
-      if (!res.writableEnded) res.write(`${JSON.stringify(event)}\n`);
-    };
-    // Errors before the first line (404, 409) go through Nest's filters as usual.
-    await this.chat.ask(org, access, body, send, stopped.signal);
-    res.end();
+    await pipeUIMessageStreamToResponse({
+      response: res,
+      headers: { 'x-accel-buffering': 'no' },
+      stream: createUIMessageStream<MilaUIMessage>({
+        execute: ({ writer }) => this.chat.respond(org, access, turn, writer, stopped.signal),
+      }),
+    });
   }
 }

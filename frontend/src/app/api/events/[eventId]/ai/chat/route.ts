@@ -2,8 +2,8 @@ import { forwardedHeaders } from '@/server/api';
 import { serverEnv } from '@/server/env';
 
 /**
- * Asking Mila in her chat: the question goes through to Nest, which the browser can't reach,
- * and her answer streams back as newline-delimited JSON. Nest checks the session cookie, the
+ * Asking Mila in her chat (`useChat`): the question goes through to Nest, which the browser
+ * can't reach, and her answer streams back as an AI SDK UI message stream (Server-Sent Events). Nest checks the session cookie, the
  * caller's access to the event and the body. Leaving the page stops her answer too.
  */
 export async function POST(
@@ -18,7 +18,7 @@ export async function POST(
     headers: {
       ...(await forwardedHeaders()),
       'content-type': 'application/json',
-      accept: 'application/x-ndjson',
+      accept: 'text/event-stream',
     },
     body: await request.text(),
     signal: request.signal,
@@ -30,9 +30,11 @@ export async function POST(
   }
   return new Response(upstream.body, {
     headers: {
-      'content-type': 'application/x-ndjson; charset=utf-8',
+      'content-type': 'text/event-stream',
       'cache-control': 'no-cache, no-transform',
       'x-accel-buffering': 'no',
+      // Tells `useChat` which stream protocol this is.
+      'x-vercel-ai-ui-message-stream': 'v1',
     },
   });
 }

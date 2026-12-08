@@ -3438,9 +3438,9 @@
           "200": {
             "description": "",
             "content": {
-              "application/x-ndjson": {
+              "text/event-stream": {
                 "schema": {
-                  "$ref": "#/components/schemas/MilaChatEvent"
+                  "$ref": "#/components/schemas/MilaChatData"
                 }
               }
             }
@@ -9814,85 +9814,28 @@
         },
         "required": ["question"]
       },
-      "MilaChatEvent": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": ["start"]
-              },
-              "conversation": {
-                "$ref": "#/components/schemas/MilaConversation"
-              },
-              "question": {
-                "$ref": "#/components/schemas/MilaMessage"
-              },
-              "answer": {
-                "$ref": "#/components/schemas/MilaMessage"
-              }
-            },
-            "required": ["type", "conversation", "question", "answer"],
-            "additionalProperties": false
+      "MilaChatData": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "$ref": "#/components/schemas/MilaConversation"
           },
-          {
+          "reading": {
             "type": "object",
             "properties": {
-              "type": {
-                "type": "string",
-                "enum": ["tool"]
-              },
-              "name": {
+              "tool": {
                 "type": "string"
               }
             },
-            "required": ["type", "name"],
+            "required": ["tool"],
             "additionalProperties": false
           },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": ["text"]
-              },
-              "delta": {
-                "type": "string"
-              }
-            },
-            "required": ["type", "delta"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": ["done"]
-              },
-              "answer": {
-                "$ref": "#/components/schemas/MilaMessage"
-              }
-            },
-            "required": ["type", "answer"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": ["failed"]
-              },
-              "answer": {
-                "$ref": "#/components/schemas/MilaMessage"
-              }
-            },
-            "required": ["type", "answer"],
-            "additionalProperties": false
+          "answer": {
+            "$ref": "#/components/schemas/MilaMessage"
           }
-        ]
+        },
+        "required": ["conversation", "reading", "answer"],
+        "additionalProperties": false
       },
       "PromotionState": {
         "type": "object",

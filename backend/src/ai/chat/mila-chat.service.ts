@@ -29,7 +29,7 @@ import {
   toMilaConversationDto,
   toMilaMessageDto,
   type AskMilaChatInput,
-  type MilaChatEvent,
+  type MilaChatWriter,
   type MilaConversationDetailDto,
   type MilaConversationDto,
 } from './chat.api-schemas.js';
@@ -41,6 +41,18 @@ import { MilaChatTools } from './mila-chat.tools.js';
 export const CHAT_TURN_TIMEOUT_MS = 180_000;
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** The ids of her answer's text and of her saved answer in the UI message. */
+const TEXT_PART = 'text';
+const ANSWER_PART = 'answer';
+
+/** A question stored and waiting for Mila's answer. */
+export interface ChatTurn {
+  conversation: MilaConversationRow;
+  answer: MilaMessageRow;
+  /** False over the hourly limit: the answer is already stored as failed. */
+  allowed: boolean;
+}
 
 /** The budget ran out between two steps of a turn. */
 class CapReachedError extends Error {}
@@ -102,17 +114,11 @@ export class MilaChatService {
   }
 
   /**
-   * Asks Mila a question and streams her answer to `send`. Refuses before anything streams when
-   * the event is archived or Mila is off (409), or the conversation isn't the organizer's (404).
-   * Every other problem ends as a failed answer that says why.
+   * Stores a question and the answer Mila will write, before anything streams. Refuses with a 409
+   * when the event is archived or Mila is off, and a 404 when the conversation isn't the
+   * organizer's. Over the hourly limit the answer is stored as failed straight away.
    */
-  async ask(
-    org: OrgContext,
-    access: EventAccess,
-    input: AskMilaChatInput,
-    send: (event: MilaChatEvent) => void,
-    signal?: AbortSignal,
-  ): Promise<void> {
+  async start(org: OrgContext, access: EventAccess, input: AskMilaChatInput): Promise<ChatTurn> {
     assertWritable(access.event);
     if (!this.availability.enabled) {
       throw new ConflictException('unavailable: Mila is not available');
@@ -125,7 +131,7 @@ export class MilaChatService {
       await this.chat.countTurnsSince(org.organizationId, new Date(Date.now() - HOUR_MS)),
     );
 
-    const { conversation, question, answer } = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const conversation =
         existing ??
         (await this.chat.createConversation(tx, owner, conversationTitle(input.question)));
@@ -138,7 +144,7 @@ export class MilaChatService {
         });
       }
       const base = { conversationId: conversation.id, organizationId: org.organizationId };
-      const question = await this.chat.insertMessage(tx, {
+      await this.chat.insertMessage(tx, {
         ...base,
         role: 'user',
         content: input.question,
@@ -152,26 +158,33 @@ export class MilaChatService {
           : { status: 'failed', failureReason: 'rate_limited' }),
       });
       await this.chat.touchConversation(tx, conversation);
-      return { conversation, question, answer };
+      return { conversation, answer, allowed };
     });
+  }
 
-    send({
-      type: 'start',
-      conversation: toMilaConversationDto(conversation),
-      question: toMilaMessageDto(question),
-      answer: toMilaMessageDto(answer),
+  /**
+   * Streams Mila's answer to a started turn as an AI SDK UI message: the conversation first, what
+   * she reads and her text as they come, and last her saved answer with its sources (`answer`).
+   * Every problem ends as a failed answer that says why.
+   */
+  async respond(
+    org: OrgContext,
+    access: EventAccess,
+    { conversation, answer, allowed }: ChatTurn,
+    writer: MilaChatWriter,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    writer.write({ type: 'start', messageId: answer.id });
+    writer.write({
+      type: 'data-conversation',
+      data: toMilaConversationDto(conversation),
+      transient: true,
     });
-    if (!allowed) {
-      send({ type: 'failed', answer: toMilaMessageDto(answer) });
-      return;
-    }
-
-    const finished = await this.answer(org, access, conversation, answer, send, signal);
-    send(
-      finished.status === 'done'
-        ? { type: 'done', answer: toMilaMessageDto(finished) }
-        : { type: 'failed', answer: toMilaMessageDto(finished) },
-    );
+    const finished = allowed
+      ? await this.answer(org, access, conversation, answer, writer, signal)
+      : answer;
+    writer.write({ type: 'data-answer', id: ANSWER_PART, data: toMilaMessageDto(finished) });
+    writer.write({ type: 'finish' });
   }
 
   /** Lets Mila answer, on each of the providers in turn, and saves what she said. */
@@ -180,7 +193,7 @@ export class MilaChatService {
     access: EventAccess,
     conversation: MilaConversationRow,
     answer: MilaMessageRow,
-    send: (event: MilaChatEvent) => void,
+    writer: MilaChatWriter,
     signal: AbortSignal | undefined,
   ): Promise<MilaMessageRow> {
     const fail = (failureReason: MilaTurnFailure) =>
@@ -215,7 +228,7 @@ export class MilaChatService {
           system,
           messages,
           tools,
-          send,
+          writer,
           signal: turnSignal,
         });
         if (attempt.capReached) return await fail('cap_reached');
@@ -252,7 +265,7 @@ export class MilaChatService {
       system: string;
       messages: ReturnType<typeof historyForModel>;
       tools: ToolSet;
-      send: (event: MilaChatEvent) => void;
+      writer: MilaChatWriter;
       signal: AbortSignal;
     },
   ): Promise<Attempt> {
@@ -309,11 +322,16 @@ export class MilaChatService {
           stepStarted = Date.now();
           break;
         case 'text-delta':
+          if (result.text === '') turn.writer.write({ type: 'text-start', id: TEXT_PART });
           result.text += part.text;
-          turn.send({ type: 'text', delta: part.text });
+          turn.writer.write({ type: 'text-delta', id: TEXT_PART, delta: part.text });
           break;
         case 'tool-call':
-          turn.send({ type: 'tool', name: part.toolName });
+          turn.writer.write({
+            type: 'data-reading',
+            data: { tool: part.toolName },
+            transient: true,
+          });
           break;
         case 'finish-step': {
           result.steps++;
@@ -339,6 +357,8 @@ export class MilaChatService {
           break;
       }
     }
+
+    if (result.text !== '') turn.writer.write({ type: 'text-end', id: TEXT_PART });
 
     if (result.error !== undefined) {
       if (isCapReached(result.error)) return { ...result, capReached: true };

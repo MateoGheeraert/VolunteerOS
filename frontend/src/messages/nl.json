@@ -1709,7 +1709,9 @@
         "get_activity": "{name} leest wat er veranderde…",
         "other": "{name} zoekt het op…"
       },
-      "sources": "Bronnen"
+      "sources": "Bronnen",
+      "stop": "Stoppen",
+      "about": "{name} over {event}"
     }
   }
 }
