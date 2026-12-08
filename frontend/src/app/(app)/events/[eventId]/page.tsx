@@ -61,12 +61,7 @@ async function EventOverview({ params }: Pick<PageProps<'/events/[eventId]'>, 'p
       <OverviewHeader
         event={event}
         canManage={canManage}
-        askMila={
-          mila &&
-          tasks && (
-            <AskMila state={mila} tasks={tasks} openQuestions={overview.mila.openQuestions} />
-          )
-        }
+        askMila={mila && <AskMila eventId={eventId} openQuestions={overview.mila.openQuestions} />}
       />
       {/* What Mila read in the event's documents, while it waits (docs/info.md §7.12). */}
       {mila && <DocumentReviewHint eventId={eventId} />}

@@ -364,7 +364,7 @@ Statuses:
 
 **Event overview (dashboard, decided 24 November 2026).** One page per event that shows at a glance what still needs attention.
 
-- **Header:** the event name, then one compact line: dates · location · "Vorige editie" (only when there is one). An "Bewerken" action for the other fields, and an "Vraag Mila" button that opens the agent in a large modal (her open questions are counted on the button). The status banner (Mila proposing to publish or complete the event) stays above the cards.
+- **Header:** the event name, then one compact line: dates · location · "Vorige editie" (only when there is one). An "Bewerken" action for the other fields, and an "Vraag Mila" button that opens her Mila tab (§7.13; her open questions are counted on the button). The status banner (Mila proposing to publish or complete the event) stays above the cards.
 - **Cards, in a fixed order** (they never reorder by urgency; the status colors draw the eye). Compact cards with only what needs attention. On desktop the small cards (Countdown, Budget) stack in the left column and the large ones (Tasks, Planning) in the right two columns, so no card stretches to its neighbour's height; on mobile they stack as Countdown, Tasks, Planning, Budget. Each card's title and its "Bekijk …" link open the module.
 - **Phases follow the dates:** before the start, during (start to end) and after the end.
   - **Countdown:** days to go, a ring of the time elapsed since the event was created, and at most two upcoming milestones (registration closes, setup starts). During: "Nu bezig", with the end. After, it becomes **Wrap-up**: expected against actual attendance (asking for the actual number when it's missing), tasks left open, and a link to write the retrospective. This card has no status color.
@@ -384,7 +384,7 @@ Statuses:
 - In a card with data she only speaks when she has something concrete: pending suggestions to review, or a check for missing tasks that hasn't run in 14 days (only more than 7 days before the event). Never a generic "I can help", with one exception: without a promotion plan, the Promotie card offers one in a small chip.
 - Her setup offer in an empty card is always shown in full (it is the empty state). Of her other hints at most one on the page is highlighted, chosen by priority, and none while the status banner shows; the rest are a small chip.
 - A dismissed hint stays away for that user and event until its situation changes (`mila_hint_dismissal`: user, event, hint key and a fingerprint of the situation).
-- Her task suggestions are reviewed on the task page; her questions in the "Vraag Mila" modal.
+- Her task suggestions are reviewed on the task page; her questions beside her chat on the Mila tab.
 
 ### 7.3 Task Management
 
@@ -894,7 +894,7 @@ Organizers already have most of an event on paper: last year's script, a budget 
 
 An organizer talks to Mila about one event in plain Dutch ("wat ontbreekt er nog?", "wat betaalden we vorig jaar voor de tent?"). She decides which data to read, in several steps, and answers with sources. She acts only through the same proposals as the features (card 145); she never changes anything herself.
 
-- **Where:** a **Mila** tab on the event. "Vraag Mila" on the overview opens it; from card 145 the MilaBars on other pages link to it with the question filled in. No side panel (§11). An empty conversation shows three starter questions: "Wat ontbreekt er nog?", "Hoe staat de begroting ervoor?", "Wat deden we vorig jaar?". Works on a phone.
+- **Where:** a **Mila** tab on the event. "Vraag Mila" on the overview opens it; beside the chat stand her helpers, questions and proposals for the tasks (what "Vraag Mila" opened before). From card 145 the MilaBars on other pages link to it with the question filled in. No side panel (§11). An empty conversation shows three starter questions: "Wat ontbreekt er nog?", "Hoe staat de begroting ervoor?", "Wat deden we vorig jaar?". Works on a phone.
 - **Conversations:** kept per event and per organizer; only the organizer who started one sees it. They can start a new one at any time. Deleting one is a soft delete: hidden in the app and no longer read by Mila, but kept, and still counted in the pilot metrics. The GDPR erasure flow anonymizes its content. Conversations don't feed `ai_memory`.
 - **Read tools:** event and Publiek, tasks, teams and shifts with coverage, budget with totals, suppliers, promotion, files (names only), activity log. `list_editions` gives the whole chain of previous editions, and every read tool takes an edition, so Mila can go back as far as she needs. Tools run as the organizer, with the same organization and permission checks as the API. No volunteer names or contact details: shifts show counts and coverage only ("bar zaterdag: 3 van 5 plaatsen"); event members (task owners, managers) are named.
 - **Sources:** tool results carry record references (E, T3, S2, B4…), as the context builders do. Mila writes them as markers (`[T3]`), and the chat shows each as a chip linking to the item. Code drops markers that point to a record no tool returned; a missing source is checked by evals (card 146). An answer the data doesn't hold says so.
@@ -1293,7 +1293,7 @@ AI features should use:
 
 - **"Zoek ontbrekende taken":** a task-suggestion run in the background. Mila compares the event with last year and with events like it, and her suggestions are decided on one by one.
 - **"Help me taken maken":** the organizer types or pastes their own list. Mila turns it into tasks while they wait (`task_drafting`, `POST /events/:id/ai/task-drafts`): titles, deadlines resolved from "tegen 1 dec", members matched by name, and tasks that already exist flagged. The organizer checks and edits them in the dialog, and nothing is created until they click "Maak N taken aan". The created tasks carry the drafting run as their source in the activity log.
-- **On the task page** Mila is one line above the board (`MilaBar`), and her suggested tasks stand in the list and in the board's first column as dashed proposals; her questions and event fields are cards above it. **On the overview** she speaks inside the cards, at most one highlighted hint at a time, and opens in full from "Vraag Mila" (§7.2).
+- **On the task page** Mila is one line above the board (`MilaBar`), and her suggested tasks stand in the list and in the board's first column as dashed proposals; her questions and event fields are cards above it. **On the overview** she speaks inside the cards, at most one highlighted hint at a time, and "Vraag Mila" opens her Mila tab (§7.2, §7.13).
 
 How the agent works (`backend/src/ai`):
 

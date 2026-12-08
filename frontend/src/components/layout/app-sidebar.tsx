@@ -9,6 +9,7 @@ import {
   ListChecks,
   Megaphone,
   Settings,
+  Sparkles,
   ShoppingBag,
   Users,
   Wallet,
@@ -30,12 +31,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { useMilaShows } from '@/features/ai/use-mila-shows';
 import { parseEventPath } from '@/lib/event-path';
 import { BrandLogo } from './brand-logo';
 
 type NavLabel =
   | `nav.${'events' | 'myTasks' | 'suppliers' | 'members'}`
-  | `eventTabs.${'overview' | 'tasks' | 'planning' | 'promotion' | 'files' | 'budget' | 'suppliers' | 'settings'}`;
+  | `eventTabs.${'overview' | 'mila' | 'tasks' | 'planning' | 'promotion' | 'files' | 'budget' | 'suppliers' | 'settings'}`;
 
 interface NavItem {
   label: NavLabel;
@@ -52,10 +54,12 @@ const ORGANIZATION_NAV: NavItem[] = [
   { label: 'nav.members', href: '/members', icon: Users },
 ];
 
-function eventNav(eventId: string): NavItem[] {
+/** An event's sections; Mila's tab only where she shows (`useMilaShows`). */
+function eventNav(eventId: string, mila: boolean): NavItem[] {
   const base = `/events/${eventId}`;
   return [
     { label: 'eventTabs.overview', href: base, icon: LayoutDashboard, exact: true },
+    ...(mila ? [{ label: 'eventTabs.mila', href: `${base}/mila`, icon: Sparkles } as const] : []),
     { label: 'eventTabs.tasks', href: `${base}/tasks`, icon: ListChecks },
     { label: 'eventTabs.planning', href: `${base}/planning`, icon: CalendarClock },
     { label: 'eventTabs.promotion', href: `${base}/promotion`, icon: Megaphone },
@@ -109,7 +113,8 @@ function NavMenu({
   const t = useTranslations();
   const { setOpenMobile } = useSidebar();
   const eventId = parseEventPath(pathname)?.eventId ?? null;
-  const items = eventId ? eventNav(eventId) : ORGANIZATION_NAV;
+  const mila = useMilaShows(eventId);
+  const items = eventId ? eventNav(eventId, mila) : ORGANIZATION_NAV;
 
   return (
     <div className="flex flex-col gap-3">

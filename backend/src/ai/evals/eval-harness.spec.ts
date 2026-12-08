@@ -52,10 +52,13 @@ describe('eval sets', () => {
     expect(calls()).toBeGreaterThan(0);
   });
 
+  /** Features without an eval set yet: the chat's evals come with card 146. */
+  const WITHOUT_EVALS: readonly AiFeature[] = ['mila_chat'];
+
   it('runs every feature without a filter', async () => {
     const { evals, prompts } = harness();
     await runEvalSets(evals);
-    expect(prompts()).toHaveLength(aiFeatureEnum.enumValues.length);
+    expect(prompts()).toHaveLength(aiFeatureEnum.enumValues.length - WITHOUT_EVALS.length);
   });
 });
 

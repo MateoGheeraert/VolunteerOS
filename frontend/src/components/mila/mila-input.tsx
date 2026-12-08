@@ -26,7 +26,7 @@ export function MilaInput({
   placeholder: string;
   sendLabel: string;
   disabled?: boolean;
-  maxLength: number;
+  maxLength?: number | undefined;
   className?: string;
   inputClassName?: string;
 }) {

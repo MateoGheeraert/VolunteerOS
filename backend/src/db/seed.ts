@@ -24,6 +24,8 @@
  *   them and waits with proposals in every section, a few things she couldn't add ("Niet
  *   overgenomen"), a spreadsheet she could only read in part and a file with a password. The files
  *   are only rows: nothing is in storage, so opening one fails.
+ * - Mila's chat (docs/info.md §7.13): one conversation of the owner on the Kerstmarkt, two
+ *   questions with answers that cite budget lines of this year and last year.
  *
  * Keep this in step with the features: a new feature adds its data here.
  *
@@ -620,6 +622,77 @@ async function seed(tx: Transaction) {
     },
   ]);
   await insertDocumentReview(tx, organizationId, ownerId, supplierId, year);
+  await insertMilaConversation(tx, organizationId, eventId, previous!.id, ownerId);
+}
+
+/**
+ * Mila's chat (docs/info.md §7.13): the owner asked her about last year's waste container and this
+ * year's stall fees on the Kerstmarkt, and her answers cite the budget lines of both editions.
+ */
+async function insertMilaConversation(
+  tx: Transaction,
+  organizationId: string,
+  eventId: string,
+  previousId: string,
+  userId: string,
+) {
+  const line = async (onEvent: string, title: string) => {
+    const [row] = await tx
+      .select({ id: schema.budgetEntry.id })
+      .from(schema.budgetEntry)
+      .where(and(eq(schema.budgetEntry.eventId, onEvent), eq(schema.budgetEntry.title, title)));
+    return { type: 'budget_entry' as const, id: row!.id, eventId: onEvent, label: title };
+  };
+  const container = { ref: 'B1', ...(await line(previousId, 'Afvalcontainer')) };
+  const stalls = { ref: 'B2', ...(await line(eventId, 'Standgeld kraampjes')) };
+
+  const [conversation] = await tx
+    .insert(schema.milaConversation)
+    .values({
+      organizationId,
+      eventId,
+      userId,
+      title: 'Wat kostte de afvalcontainer vorig jaar?',
+      createdAt: at(-2, 20),
+      updatedAt: at(-2, 20),
+    })
+    .returning({ id: schema.milaConversation.id });
+  const message = { conversationId: conversation!.id, organizationId };
+  await tx.insert(schema.milaMessage).values([
+    {
+      ...message,
+      role: 'user',
+      content: 'Wat kostte de afvalcontainer vorig jaar?',
+      status: 'done',
+      createdAt: at(-2, 20),
+    },
+    {
+      ...message,
+      role: 'assistant',
+      content:
+        'Vorig jaar was de afvalcontainer geraamd op € 120,00, maar hij kostte € 143,50 [B1]. Dit jaar staat hij nog niet in de begroting: voeg hem best toe, met wat marge.',
+      sources: [container],
+      status: 'done',
+      model: 'openai:gpt-5.4',
+      createdAt: at(-2, 20),
+    },
+    {
+      ...message,
+      role: 'user',
+      content: 'En hoeveel standgeld rekenen we dit jaar?',
+      status: 'done',
+      createdAt: at(-2, 21),
+    },
+    {
+      ...message,
+      role: 'assistant',
+      content: 'Je rekent dit jaar op € 1.800,00 standgeld van de kraampjes [B2].',
+      sources: [stalls],
+      status: 'done',
+      model: 'openai:gpt-5.4',
+      createdAt: at(-2, 21),
+    },
+  ]);
 }
 
 /**

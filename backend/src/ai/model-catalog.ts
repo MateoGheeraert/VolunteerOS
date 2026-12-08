@@ -22,6 +22,8 @@ export const FEATURE_MODELS: Record<AiFeature, Record<AiProvider, ModelId>> = {
   allocation: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
   budget_review: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
   document_review: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  // A tool loop over several steps needs more than extraction does (docs/info.md §7.13).
+  mila_chat: { openai: 'openai:gpt-5.4', anthropic: 'anthropic:claude-sonnet-5-5' },
 };
 
 export interface ModelPrice {
@@ -35,17 +37,21 @@ export interface ModelPrice {
  * What each model costs, for the usage ledger and the monthly cap. Fill in every model used in
  * FEATURE_MODELS from the provider's price page, converted to euro cents.
  *
- * From https://developers.openai.com/api/docs/pricing (standard tier, checked 2026-11-27) and
+ * From https://developers.openai.com/api/docs/pricing (standard tier, checked 2026-12-08) and
  * Anthropic's price list (checked 2026-12-08). The dollar prices are taken 1:1 as euro, which errs
  * on the high side while the euro is worth more than the dollar. Cached input is cheaper, but the
  * ledger books every input token at full price.
  */
 export const MODEL_PRICES: Partial<Record<ModelId, ModelPrice>> = {
+  // $2.50 input, $0.25 cached input, $15.00 output per million tokens (up to 272K input tokens).
+  'openai:gpt-5.4': { inputCentsPerMTok: 250, outputCentsPerMTok: 1500 },
   // $0.75 input, $0.075 cached input, $4.50 output per million tokens.
   'openai:gpt-5.4-mini': { inputCentsPerMTok: 75, outputCentsPerMTok: 450 },
   // $0.10 input, $0.50 output per million tokens, for prompts up to 100K tokens (ours are far
   // smaller).
   'anthropic:claude-haiku-5-5': { inputCentsPerMTok: 10, outputCentsPerMTok: 50 },
+  // $2 input, $10 output per million tokens.
+  'anthropic:claude-sonnet-5-5': { inputCentsPerMTok: 200, outputCentsPerMTok: 1000 },
 };
 
 /**

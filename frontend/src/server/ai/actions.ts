@@ -14,6 +14,7 @@ import {
   budgetReviewControllerRequest,
   taskSuggestionsControllerRequest,
   aiOrganizationControllerRemoveMemory,
+  milaChatControllerDelete,
 } from '@/api/generated';
 import {
   zAcceptBudgetLines,
@@ -187,4 +188,13 @@ export const createDraftTasks = actionClient
   .action(async ({ parsedInput, bindArgsParsedInputs: [eventId, runId] }) => {
     await taskDraftsControllerCreate({ path: { eventId, runId }, body: parsedInput });
     revalidateEvent(eventId);
+  });
+
+/** Hides one of the organizer's conversations with Mila (a soft delete). Bind the event. */
+export const deleteMilaConversation = actionClient
+  .metadata({ name: 'deleteMilaConversation' })
+  .bindArgsSchemas([id, id])
+  .action(async ({ bindArgsParsedInputs: [eventId, conversationId] }) => {
+    await milaChatControllerDelete({ path: { eventId, conversationId } });
+    revalidatePath(`/events/${eventId}/mila`);
   });

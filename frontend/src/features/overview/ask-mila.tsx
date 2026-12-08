@@ -1,36 +1,23 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
-import type { AiEventState } from '@/api/generated/types.gen';
+import Link from 'next/link';
 import { MILA_NAME, MilaAvatar } from '@/components/mila';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useAiLive } from '@/features/ai/use-ai-live';
-import type { ManagerTasksContext } from '@/features/tasks/manager-tasks-context';
-import { AskMilaPanel } from '@/features/tasks/mila/ask-mila-panel';
 
 /**
- * "Vraag Mila" in the overview's header: Mila in full (her helpers, questions and suggestions) in
- * a large modal. The button counts her open questions. It also keeps the overview live, so her
- * hints and the cards follow her runs.
+ * "Vraag Mila" in the overview's header: opens her tab, with her chat and her proposals for the
+ * tasks (docs/info.md §7.13). The button counts her open questions. It also keeps the overview
+ * live, so her hints and the cards follow her runs.
  */
-export function AskMila({
-  state,
-  tasks,
-  openQuestions,
-}: {
-  state: AiEventState;
-  tasks: ManagerTasksContext;
-  openQuestions: number;
-}) {
+export function AskMila({ eventId, openQuestions }: { eventId: string; openQuestions: number }) {
   const t = useTranslations('overview');
-  const [open, setOpen] = useState(false);
-  useAiLive(tasks.event.id);
+  useAiLive(eventId);
 
   return (
-    <>
-      <Button variant="mila-soft" onClick={() => setOpen(true)}>
+    <Button variant="mila-soft" asChild>
+      <Link href={`/events/${eventId}/mila`}>
         <MilaAvatar size="xs" />
         {t('askMila', { name: MILA_NAME })}
         {openQuestions > 0 && (
@@ -44,13 +31,7 @@ export function AskMila({
             <span className="sr-only">{t('openQuestions', { count: openQuestions })}</span>
           </>
         )}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="lg" className="border-0 bg-mila-tint p-0">
-          <DialogTitle className="sr-only">{t('askMilaTitle', { name: MILA_NAME })}</DialogTitle>
-          <AskMilaPanel state={state} tasks={tasks} className="border-0 pr-14" />
-        </DialogContent>
-      </Dialog>
-    </>
+      </Link>
+    </Button>
   );
 }
