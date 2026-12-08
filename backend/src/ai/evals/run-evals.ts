@@ -1,6 +1,7 @@
 /**
- * Live evaluation of the AI prompts: `pnpm ai:eval` (needs OPENAI_API_KEY). Runs every case
- * against the feature's configured model(s) from src/ai/model-catalog.ts, applies the server's
+ * Live evaluation of the AI prompts: `pnpm ai:eval` (needs OPENAI_API_KEY, ANTHROPIC_API_KEY or
+ * both). Runs every case against the feature's model on each provider with a key, from
+ * src/ai/model-catalog.ts, applies the server's
  * planning rules, and checks the result. Prints a table with the cost, and fails when a check
  * fails or the run would cost more than AI_EVAL_MAX_CENTS (default 50).
  *
@@ -9,6 +10,7 @@
  */
 import { loadEnv } from '../../config/env.js';
 import { aiFeatureEnum } from '../../db/schema/index.js';
+import { AI_PROVIDERS } from '../model-catalog.js';
 import { createModelResolver } from '../model-resolver.js';
 import { EvalBudgetError, EvalHarness } from './eval-harness.js';
 import { runEvalSets } from './eval-sets.js';
@@ -28,13 +30,18 @@ function stop(message: string): never {
 }
 
 async function main(): Promise<void> {
-  if (!env.OPENAI_API_KEY) stop('OPENAI_API_KEY is not set: nothing to evaluate.');
+  const keys = { openai: env.OPENAI_API_KEY, anthropic: env.ANTHROPIC_API_KEY };
+  const providers = AI_PROVIDERS.filter((provider) => keys[provider] !== undefined);
+  if (providers.length === 0) {
+    stop('Neither OPENAI_API_KEY nor ANTHROPIC_API_KEY is set: nothing to evaluate.');
+  }
   const asked = process.env.AI_EVAL_ONLY;
   const only = aiFeatureEnum.enumValues.find((feature) => feature === asked);
   if (asked && !only) stop(`AI_EVAL_ONLY: ${asked} is not a feature.`);
 
   const evals = new EvalHarness({
     resolver: createModelResolver(env),
+    providers,
     maxCents: Number(process.env.AI_EVAL_MAX_CENTS ?? 50),
     only,
   });

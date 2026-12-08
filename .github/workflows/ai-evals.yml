@@ -25,6 +25,7 @@ jobs:
         working-directory: backend
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       # A hard stop per run, in euro cents.
       AI_EVAL_MAX_CENTS: '50'
     steps:
@@ -35,9 +36,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Skip without an API key
-        if: env.OPENAI_API_KEY == ''
-        run: echo "::warning::OPENAI_API_KEY secret is not set; AI evals skipped."
+      # Each provider with a key is evaluated; a missing one is warned about, not failed.
+      - name: Warn about a missing API key
+        if: env.OPENAI_API_KEY == '' || env.ANTHROPIC_API_KEY == ''
+        run: echo "::warning::OPENAI_API_KEY or ANTHROPIC_API_KEY secret is not set; that provider's evals are skipped."
       - name: Run evals
-        if: env.OPENAI_API_KEY != ''
+        if: env.OPENAI_API_KEY != '' || env.ANTHROPIC_API_KEY != ''
         run: pnpm ai:eval

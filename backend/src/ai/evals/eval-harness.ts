@@ -1,10 +1,18 @@
 import type { AiFeature } from '../../db/schema/index.js';
 import { generateStructured, type StructuredPrompt } from '../generate-structured.js';
-import { costMillicents, featureModels, priceOf, type ModelId } from '../model-catalog.js';
+import {
+  costMillicents,
+  featureModels,
+  priceOf,
+  type AiProvider,
+  type ModelId,
+} from '../model-catalog.js';
 import type { AiModelResolver } from '../model-resolver.js';
 
 export interface EvalOptions {
   resolver: AiModelResolver;
+  /** The providers with a key: each feature's model on every one of them is evaluated. */
+  providers: readonly AiProvider[];
   /** Stops before a case that would start beyond this cost. */
   maxCents: number;
   /** Only this feature's cases; undefined: all of them. */
@@ -51,7 +59,7 @@ export class EvalHarness {
     const { only } = this.options;
     if (only && only !== feature) return plans;
     this.log(`\nPrompt ${promptVersion}\n`);
-    for (const model of featureModels(feature)) {
+    for (const model of featureModels(feature, this.options.providers)) {
       const ofModel = new Map<string, Plan>();
       plans.set(model, ofModel);
       for (const testCase of cases) {

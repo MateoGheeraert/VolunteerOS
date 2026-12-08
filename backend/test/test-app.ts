@@ -149,7 +149,9 @@ export async function createTestApp(
     builder = builder.overrideProvider(AI_MODEL_RESOLVER).useValue(resolver);
   }
   if (options.respond || options.model || options.aiAvailable) {
-    builder = builder.overrideProvider(AiAvailability).useValue({ enabled: true });
+    builder = builder
+      .overrideProvider(AiAvailability)
+      .useValue({ enabled: true, providers: ['openai'] } satisfies AiAvailability);
   }
   const moduleRef = await builder.compile();
 

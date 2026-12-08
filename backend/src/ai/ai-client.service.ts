@@ -35,7 +35,10 @@ export class AiClient {
 
   async generate<T>(request: GenerateRequest<T>): Promise<StructuredResult<T>> {
     if (!this.availability.enabled) {
-      throw new AiUnavailableError('not_configured', 'AI is off: OPENAI_API_KEY is not set');
+      throw new AiUnavailableError(
+        'not_configured',
+        "AI is off: the chosen provider's key is not set",
+      );
     }
     const { run, feature, promptVersion } = request;
     const booked = {
@@ -46,7 +49,7 @@ export class AiClient {
       promptVersion,
     };
     return generateStructured(request, {
-      models: featureModels(feature),
+      models: featureModels(feature, this.availability.providers),
       resolver: this.resolver,
       beforeCall: async (call) => {
         if (await this.usage.withinCap(run.organizationId, run.trigger)) return;

@@ -27,6 +27,7 @@ function harness(only?: AiFeature, answer = '{}') {
           },
         }),
     },
+    providers: ['openai'],
     maxCents: 1000,
     only,
     log: (line) => lines.push(line),

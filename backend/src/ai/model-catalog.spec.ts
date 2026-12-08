@@ -4,6 +4,7 @@ import {
   FEATURE_MODELS,
   featureModels,
   MODEL_PRICES,
+  providerOrder,
   type ModelId,
 } from './model-catalog.js';
 
@@ -20,38 +21,53 @@ describe('costMillicents', () => {
   });
 });
 
-describe('featureModels', () => {
-  it('tries the primary, then the fallback', () => {
-    expect(
-      featureModels('task_suggestions', {
-        ...FEATURE_MODELS,
-        task_suggestions: { primary: 'openai:a', fallback: 'openai:b' },
-      }),
-    ).toEqual(['openai:a', 'openai:b']);
+describe('providerOrder', () => {
+  it('puts the chosen provider first and the other one after it when both have a key', () => {
+    expect(providerOrder('anthropic', { openai: true, anthropic: true })).toEqual([
+      'anthropic',
+      'openai',
+    ]);
+    expect(providerOrder('openai', { openai: true, anthropic: true })).toEqual([
+      'openai',
+      'anthropic',
+    ]);
   });
 
-  it('only tries the primary without a fallback, or when the fallback is the same model', () => {
-    expect(
-      featureModels('task_suggestions', {
-        ...FEATURE_MODELS,
-        task_suggestions: { primary: 'openai:a', fallback: null },
-      }),
-    ).toEqual(['openai:a']);
-    expect(
-      featureModels('task_suggestions', {
-        ...FEATURE_MODELS,
-        task_suggestions: { primary: 'openai:a', fallback: 'openai:a' },
-      }),
-    ).toEqual(['openai:a']);
+  it('only uses the chosen provider when the other has no key', () => {
+    expect(providerOrder('anthropic', { openai: false, anthropic: true })).toEqual(['anthropic']);
+  });
+
+  it('is empty when the chosen provider has no key, even if the other has one', () => {
+    expect(providerOrder('anthropic', { openai: true, anthropic: false })).toEqual([]);
+  });
+});
+
+describe('featureModels', () => {
+  const catalog = {
+    ...FEATURE_MODELS,
+    task_suggestions: { openai: 'openai:a', anthropic: 'anthropic:b' },
+  } satisfies typeof FEATURE_MODELS;
+
+  it("tries the feature's model on each provider, in the providers' order", () => {
+    expect(featureModels('task_suggestions', ['anthropic', 'openai'], catalog)).toEqual([
+      'anthropic:b',
+      'openai:a',
+    ]);
+  });
+
+  it('tries only the one provider when there is one', () => {
+    expect(featureModels('task_suggestions', ['openai'], catalog)).toEqual(['openai:a']);
+  });
+
+  it('tries nothing without providers', () => {
+    expect(featureModels('task_suggestions', [], catalog)).toEqual([]);
   });
 });
 
 describe('MODEL_PRICES', () => {
   it('has a price for every model a feature uses, so no call is booked at the unknown price', () => {
     const used = new Set<ModelId>(
-      Object.keys(FEATURE_MODELS).flatMap((feature) =>
-        featureModels(feature as keyof typeof FEATURE_MODELS),
-      ),
+      Object.values(FEATURE_MODELS).flatMap((models) => Object.values(models)),
     );
     expect([...used].filter((model) => !MODEL_PRICES[model])).toEqual([]);
   });
