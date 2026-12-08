@@ -53,7 +53,13 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-6">
+    <form
+      // Password managers (e.g. Bitwarden) add attributes to the form before hydration.
+      suppressHydrationWarning
+      onSubmit={(event) => void onSubmit(event)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl">{t('auth.forgotTitle')}</h1>
         <p className="text-muted-foreground">{t('auth.forgotSubtitle')}</p>

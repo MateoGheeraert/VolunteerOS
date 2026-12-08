@@ -89,6 +89,9 @@ async function EventBudget({
         milaRows={
           mila && (
             <ProposedBudgetRows
+              // BudgetView renders this server-made element among its list's siblings,
+              // where React's dev build checks it for a key (a false positive).
+              key="mila-proposals"
               eventId={event.id}
               state={mila}
               labels={labels}
