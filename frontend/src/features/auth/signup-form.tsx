@@ -45,6 +45,8 @@ export function SignupForm() {
   return (
     <form
       method="post"
+      // Password managers (e.g. Bitwarden) add attributes to the form before hydration.
+      suppressHydrationWarning
       onSubmit={(event) => void onSubmit(event)}
       noValidate
       className="flex flex-col gap-6"

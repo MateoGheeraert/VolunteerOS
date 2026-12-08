@@ -76,7 +76,13 @@ export function PublicRegistrationForm({ slug, event }: { slug: string; event: P
   const hasShifts = event.teams.length > 0;
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} noValidate className="flex flex-col gap-6">
+    <form
+      // Password managers (e.g. Bitwarden) add attributes to the form before hydration.
+      suppressHydrationWarning
+      onSubmit={(e) => void onSubmit(e)}
+      noValidate
+      className="flex flex-col gap-6"
+    >
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl">{t('register.title')}</h2>
         <p className="text-muted-foreground">{t('register.subtitle')}</p>
