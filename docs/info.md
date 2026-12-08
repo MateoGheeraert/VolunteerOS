@@ -890,6 +890,20 @@ Organizers already have most of an event on paper: last year's script, a budget 
 
 **Evals:** a script, a budget spreadsheet, a meeting report, and all three together. They decide whether `gpt-5.4-mini` is good enough. **Result (2 December 2026):** of 29 code checks, a run fails 0 to 2, a different one each time (a missed task, a date that wasn't moved): the model varies, the planner's rules hold. Kept for now, as every proposal is checked by the organizer; whether a stronger model is worth its price is still open.
 
+### 7.13 Mila's Chat: the Agent (decided 8 December 2026, cards 142, 144–147)
+
+An organizer talks to Mila about one event in plain Dutch ("wat ontbreekt er nog?", "wat betaalden we vorig jaar voor de tent?"). She decides which data to read, in several steps, and answers with sources. She acts only through the same proposals as the features (card 145); she never changes anything herself.
+
+- **Where:** a **Mila** tab on the event. "Vraag Mila" on the overview opens it; from card 145 the MilaBars on other pages link to it with the question filled in. No side panel (§11). An empty conversation shows three starter questions: "Wat ontbreekt er nog?", "Hoe staat de begroting ervoor?", "Wat deden we vorig jaar?". Works on a phone.
+- **Conversations:** kept per event and per organizer; only the organizer who started one sees it. They can start a new one at any time. Deleting one is a soft delete: hidden in the app and no longer read by Mila, but kept, and still counted in the pilot metrics. The GDPR erasure flow anonymizes its content. Conversations don't feed `ai_memory`.
+- **Read tools:** event and Publiek, tasks, teams and shifts with coverage, budget with totals, suppliers, promotion, files (names only), activity log. `list_editions` gives the whole chain of previous editions, and every read tool takes an edition, so Mila can go back as far as she needs. Tools run as the organizer, with the same organization and permission checks as the API. No volunteer names or contact details: shifts show counts and coverage only ("bar zaterdag: 3 van 5 plaatsen"); event members (task owners, managers) are named.
+- **Sources:** tool results carry record references (E, T3, S2, B4…), as the context builders do. Mila writes them as markers (`[T3]`), and the chat shows each as a chip linking to the item. Code drops markers that point to a record no tool returned; a missing source is checked by evals (card 146). An answer the data doesn't hold says so.
+- **A turn is not a run:** each turn is a stored message with its own status and the same `failure_reason` values (`cap_reached`, `unavailable`, `failed`), streamed while the organizer waits. Usage is booked under the feature `mila_chat` and counts in full up to the monthly cap, as the organizer asked for it.
+- **Limits:** 60 turns per hour per organization, 8 tool steps per turn, the last 20 messages sent to the model (older ones stay stored and visible). A limit gets a Dutch answer that says which one.
+- **Models:** one model per provider for the whole turn (`mila_chat` in the catalog): Claude Sonnet 5.5 on Anthropic, OpenAI's larger 5.4 model on OpenAI. The evals of card 146 decide whether to split routing and answering. The other features use Claude Haiku 5.5 on Anthropic.
+- **Who:** the same rights as managing the event's tasks. Archived events: the tab is hidden and the backend answers 409.
+- **Later:** organizing tips with RAG (card 147, P0, after the chat), and searching inside all editions' data (P1).
+
 ---
 
 ## 8. P1 — First Major Release
@@ -1259,11 +1273,11 @@ AI features should use:
 - Human review.
 - Safe deterministic fallbacks.
 
-**Decision (November 2026): the Vercel AI SDK with OpenAI, behind our own `ai` module in Nest. No agent framework (Mastra and the like) for now.**
+**Decision (November 2026, confirmed 8 December 2026): the Vercel AI SDK, behind our own `ai` module in Nest, with OpenAI or Anthropic (Claude) as the provider. No agent framework (Mastra and the like); see `docs/adr/0001-agent-loop-on-ai-sdk-not-mastra.md`.**
 
-- **Why:** the hard parts of the agent are ours: grounded context, authorization, suggestion cards, evals and cost control. A framework would mostly duplicate what Nest, Drizzle and the activity log already do. The AI SDK is a library: it drops into a Nest service, validates structured output with Zod, reports token usage, ships mock models for tests, and streams to the frontend when the chat comes. Mastra has its own agent loop, so adopting it would replace our model calls; the pure prompts, output schemas and planners would carry over.
-- **Reviewed 1 December 2026, unchanged for now.** Every feature is still one structured call without tools. Mastra would add its own tables outside Drizzle, a second job system next to pg-boss, its own auth and frequent breaking releases. What could change this is the chat with memory and RAG (tips about organising, as Markdown in the repo, searched with pgvector on Neon): the chat ticket starts with a one-day spike that builds the same thin slice on the AI SDK and on Mastra, and then decides. The chat will only create the same proposals as the features do; the organizer accepts them.
-- **Models in code, not in env:** each feature has its own primary model (and optionally a fallback) in `src/ai/model-catalog.ts`, because features differ in what they need. `MODEL_PRICES` there converts token usage to euro cents. Only `OPENAI_API_KEY` is configuration; without it the AI features are off and the app works without suggestions.
+- **Why:** the hard parts of the agent are ours: grounded context, authorization, suggestion cards, evals and cost control. A framework would mostly duplicate what Nest, Drizzle and the activity log already do. The AI SDK is a library: it drops into a Nest service, validates structured output with Zod, reports token usage, ships mock models for tests, and streams to the frontend. Mastra has its own agent loop, so adopting it would replace our model calls.
+- **Decided 8 December 2026, without the planned spike (card 143).** Mila's chat agent (§7.13) is built on the AI SDK's own tool loop (`streamText` with tools) inside Nest. Mastra would add its own tables outside Drizzle, a second job system next to pg-boss, its own auth and frequent breaking releases, and the advantages don't outweigh that. Conversations, memory and RAG (tips about organising, as Markdown in the repo, searched with pgvector on Neon; a P0 card of its own, after the chat) are built on Drizzle. The chat only creates the same proposals as the features do; the organizer accepts them.
+- **Models in code, the provider in env:** each feature has its own primary model and fallback per provider in `src/ai/model-catalog.ts`, because features differ in what they need. `AI_PROVIDER` (`openai` or `anthropic`) picks which provider's models are used; switching is changing that one line and restarting. Each provider needs its own key (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); without the chosen provider's key the AI features are off and the app works without suggestions. When the other provider's key is set too, a feature falls back to that provider's model when the primary fails. `MODEL_PRICES` converts token usage to euro cents for both, so the cap holds whichever answers.
 
 **Mila (decided November 2026).** The agent is presented as Mila, with her picture (`frontend/public/mila_pf.png`) and her own purple colors (`--mila-*` in `globals.css`), so everything the AI proposes is recognisable at a glance. Her building blocks are in `frontend/src/components/mila`: MilaBar (with a live status), MilaAskDialog, MilaInput, MilaProposal (the dashed surface), MilaDecisionButtons, MilaHint, MilaAddAll, MilaPanel, MilaBubble (her questions), MilaThinking, MilaBadge and MilaAvatar, plus the `mila` and `mila-soft` button variants. Use them wherever AI shows up in the app. The prompts speak as Mila.
 
@@ -1774,7 +1788,7 @@ Design data retention and deletion from the beginning.
 - data processing agreements with every provider used;
 - EU data residency;
 - data minimization in the context builders, and in the quotes from source documents that stay with the proposals (§7.12);
-- `ai_memory` and `ai_suggestion` in the delete-and-anonymize flow.
+- `ai_memory`, `ai_suggestion` and Mila's conversations (§7.13) in the delete-and-anonymize flow.
 
 ---
 
