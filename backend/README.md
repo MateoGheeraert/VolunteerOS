@@ -240,6 +240,7 @@ Exceptions:
 - **Organizations can't be deleted** (`disableOrganizationDeletion`): it would cascade into everything they own.
 - **GDPR erasure** (to be built): when a person asks to be forgotten, their personal data must really go. That workflow, and only that one, will anonymize or hard-delete personal data. Until it exists, don't add other hard deletes.
 - **Per-user UI state** (`mila_hint_dismissal`: a Mila hint someone put away on the event overview) is not domain data: no `deleted_at`, no activity log, overwritten in place, and removed by cascade with its user or event.
+- **Mila's chat messages** (`mila_message`) are not logged in `activity_log`: a conversation is its organizer's own (docs/info.md §7.13). Starting and deleting a conversation are logged, without content, and Mila's `get_activity` leaves them out.
 - **Uploaded files**: the `upload` row is soft-deleted like any other, but the stored object is removed for good by the daily cleanup job, 30 days later (`purged_at` records when). See "File uploads".
 
 ### File uploads
@@ -252,7 +253,7 @@ Uploads and downloads never pass through Nest:
 2. The browser PUTs the file to that URL.
 3. `POST /events/:eventId/uploads/:uploadId/confirm` checks the stored object matches, marks the row `ready` and logs `created`. Only `ready` files are listed.
 
-Downloads: `GET .../:uploadId/download` returns a 5-minute signed URL. The browser reaches it through a Next.js route that redirects ([frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts](../frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts)), the second place the browser gets something from Nest besides the AI stream.
+Downloads: `GET .../:uploadId/download` returns a 5-minute signed URL. The browser reaches it through a Next.js route that redirects ([frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts](../frontend/src/app/api/events/[eventId]/uploads/[uploadId]/route.ts)), another place the browser gets something from Nest, besides the AI stream and Mila's chat ([frontend/src/app/api/events/[eventId]/ai/chat/route.ts](../frontend/src/app/api/events/[eventId]/ai/chat/route.ts), her answer as the AI SDK's UI message stream for `useChat`).
 
 The one time Nest reads a file itself is for Mila: `readSourceDocuments` ([src/ai/source-documents](src/ai/source-documents)) turns Word, Excel, CSV and text files into numbered rows and paragraphs. Our own small readers on `yauzl` (zip, streamed and size-checked), `saxes` (XML, no entities) and `papaparse` (CSV): the ready-made ones are unmaintained or don't give row and paragraph numbers, and none limit how far a zip unpacks.
 

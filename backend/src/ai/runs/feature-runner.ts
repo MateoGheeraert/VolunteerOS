@@ -5,8 +5,8 @@ import type { RunRequest } from './ai-runs.service.js';
 
 /** Features the organizer waits for: no job, see AiRunsService.inline. */
 export type InlineFeature = 'task_drafting' | 'rule_drafting';
-/** Features a background job carries out, each with a FeatureRunner. */
-export type QueuedFeature = Exclude<AiFeature, InlineFeature>;
+/** Features a background job carries out, each with a FeatureRunner. The chat is no run at all. */
+export type QueuedFeature = Exclude<AiFeature, InlineFeature | 'mila_chat'>;
 
 export interface RunContext {
   run: AiRunRow;

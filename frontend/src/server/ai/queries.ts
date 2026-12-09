@@ -6,6 +6,8 @@ import {
   aiOrganizationControllerUsageSummary,
   documentReviewAvailabilityControllerAvailability,
   documentReviewControllerGet,
+  milaChatControllerGet,
+  milaChatControllerList,
 } from '@/api/generated';
 import { milaShows } from '@/features/ai/mila-gate';
 import { canManageEvent, getEvent } from '../events/queries';
@@ -24,6 +26,26 @@ export const getMilaState = cache(async (eventId: string) => {
   const state = await query(aiEventControllerState({ path: { eventId } }));
   return milaShows({ ...who, aiEnabled: state.enabled }) ? state : null;
 });
+
+/**
+ * Whether Mila shows on an event, for a route handler (the sidebar's tab): any problem (no
+ * session, an event of another organization) is simply no.
+ */
+export async function milaShowsOn(eventId: string): Promise<boolean> {
+  try {
+    return (await getMilaState(eventId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The caller's own conversations with Mila on the event, latest first. */
+export const listMilaConversations = (eventId: string) =>
+  query(milaChatControllerList({ path: { eventId } }));
+
+/** One of the caller's conversations with its messages. Someone else's → not found. */
+export const getMilaConversation = (eventId: string, conversationId: string) =>
+  query(milaChatControllerGet({ path: { eventId, conversationId } }));
 
 /** Whether a new event can be set up from documents: AI and file storage are on. */
 export const documentsAvailable = async () =>

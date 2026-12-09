@@ -94,7 +94,9 @@ export class AiRunWorker implements OnApplicationBootstrap {
   }
 
   private runnerOf({ feature }: AiRunRow): FeatureRunner {
-    if (isInline(feature)) throw new RunNotPossibleError(`${feature} runs are not queued`);
+    if (isInline(feature) || feature === 'mila_chat') {
+      throw new RunNotPossibleError(`${feature} runs are not queued`);
+    }
     return this.runners[feature];
   }
 }

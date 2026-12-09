@@ -1,23 +1,29 @@
 import type { AiFeature } from '../db/schema/index.js';
 
-/** A model as the usage ledger records it: `provider:model`. Only OpenAI for now. */
-export type ModelId = `openai:${string}`;
+/** The model providers Mila can run on. `AI_PROVIDER` picks one; each needs its own API key. */
+export const AI_PROVIDERS = ['openai', 'anthropic'] as const;
+export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+/** A model as the usage ledger records it: `provider:model`. */
+export type ModelId = `${AiProvider}:${string}`;
 
 /**
- * Which model each feature uses, in code: features differ in what they need (cheap and fast for
- * extraction, stronger for planning). A fallback, when set, is tried when the primary fails
- * (down, timeout, rate limit, invalid output twice). Changing a model means running
- * `pnpm ai:eval` for that feature.
+ * Which model each feature uses on each provider, in code: features differ in what they need
+ * (cheap and fast for extraction, stronger for planning). The chosen provider's model is tried
+ * first; when the other provider has a key too, its model is the fallback (down, timeout, rate
+ * limit, invalid output twice). Changing a model means running `pnpm ai:eval` for that feature.
  */
-export const FEATURE_MODELS: Record<AiFeature, { primary: ModelId; fallback: ModelId | null }> = {
-  task_suggestions: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  task_drafting: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  promotion_plan: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  shift_suggestions: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  rule_drafting: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  allocation: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  budget_review: { primary: 'openai:gpt-5.4-mini', fallback: null },
-  document_review: { primary: 'openai:gpt-5.4-mini', fallback: null },
+export const FEATURE_MODELS: Record<AiFeature, Record<AiProvider, ModelId>> = {
+  task_suggestions: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  task_drafting: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  promotion_plan: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  shift_suggestions: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  rule_drafting: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  allocation: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  budget_review: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  document_review: { openai: 'openai:gpt-5.4-mini', anthropic: 'anthropic:claude-haiku-5-5' },
+  // A tool loop over several steps needs more than extraction does (docs/info.md §7.13).
+  mila_chat: { openai: 'openai:gpt-5.4', anthropic: 'anthropic:claude-sonnet-5-5' },
 };
 
 export interface ModelPrice {
@@ -31,13 +37,21 @@ export interface ModelPrice {
  * What each model costs, for the usage ledger and the monthly cap. Fill in every model used in
  * FEATURE_MODELS from the provider's price page, converted to euro cents.
  *
- * From https://developers.openai.com/api/docs/pricing (standard tier, checked 2026-11-27). The
- * dollar prices are taken 1:1 as euro, which errs on the high side while the euro is worth more
- * than the dollar. Cached input is cheaper, but the ledger books every input token at full price.
+ * From https://developers.openai.com/api/docs/pricing (standard tier, checked 2026-12-08) and
+ * Anthropic's price list (checked 2026-12-08). The dollar prices are taken 1:1 as euro, which errs
+ * on the high side while the euro is worth more than the dollar. Cached input is cheaper, but the
+ * ledger books every input token at full price.
  */
 export const MODEL_PRICES: Partial<Record<ModelId, ModelPrice>> = {
+  // $2.50 input, $0.25 cached input, $15.00 output per million tokens (up to 272K input tokens).
+  'openai:gpt-5.4': { inputCentsPerMTok: 250, outputCentsPerMTok: 1500 },
   // $0.75 input, $0.075 cached input, $4.50 output per million tokens.
   'openai:gpt-5.4-mini': { inputCentsPerMTok: 75, outputCentsPerMTok: 450 },
+  // $0.10 input, $0.50 output per million tokens, for prompts up to 100K tokens (ours are far
+  // smaller).
+  'anthropic:claude-haiku-5-5': { inputCentsPerMTok: 10, outputCentsPerMTok: 50 },
+  // $2 input, $10 output per million tokens.
+  'anthropic:claude-sonnet-5-5': { inputCentsPerMTok: 200, outputCentsPerMTok: 1000 },
 };
 
 /**
@@ -59,11 +73,23 @@ export function costMillicents(
   return Math.ceil(millicents);
 }
 
-/** The models a feature tries, in order. */
+/**
+ * The providers to call, in order: the chosen one first, then the other when it has a key too.
+ * Empty when the chosen provider has no key: then Mila is off, even if the other one has a key.
+ */
+export function providerOrder(
+  chosen: AiProvider,
+  hasKey: Record<AiProvider, boolean>,
+): AiProvider[] {
+  if (!hasKey[chosen]) return [];
+  return [chosen, ...AI_PROVIDERS.filter((provider) => provider !== chosen && hasKey[provider])];
+}
+
+/** The models a feature tries, in order: its model on each provider. */
 export function featureModels(
   feature: AiFeature,
+  providers: readonly AiProvider[],
   catalog: typeof FEATURE_MODELS = FEATURE_MODELS,
 ): ModelId[] {
-  const { primary, fallback } = catalog[feature];
-  return fallback && fallback !== primary ? [primary, fallback] : [primary];
+  return providers.map((provider) => catalog[feature][provider]);
 }

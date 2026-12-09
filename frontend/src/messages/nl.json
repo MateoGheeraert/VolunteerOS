@@ -127,7 +127,8 @@
     "budget": "Budget",
     "suppliers": "Leveranciers",
     "settings": "Instellingen",
-    "promotion": "Promotie"
+    "promotion": "Promotie",
+    "mila": "Mila"
   },
   "eventStatusBanner": {
     "publishMessage": "Zullen we dit evenement publiceren?",
@@ -1095,7 +1096,6 @@
     "previousEdition": "Vorige editie: {name}",
     "edit": "Bewerken",
     "askMila": "Vraag {name}",
-    "askMilaTitle": "{name}, je assistent",
     "openQuestions": "{count, plural, one {# vraag} other {# vragen}} voor jou",
     "status": {
       "ok": "Op schema",
@@ -1345,7 +1345,9 @@
       "failure": {
         "cap_reached": "Mijn maandbudget is op. Volgende maand kan ik weer helpen.",
         "unavailable": "Ik was even niet bereikbaar. Probeer het later opnieuw.",
-        "failed": "Dat lukte me nu niet. Probeer het later opnieuw."
+        "failed": "Dat lukte me nu niet. Probeer het later opnieuw.",
+        "rate_limited": "Jullie vereniging stelde het afgelopen uur al het maximum aantal vragen. Probeer het straks opnieuw.",
+        "step_limit": "Ik moest te veel opzoeken voor deze vraag. Kun je ze wat kleiner maken?"
       },
       "refused": {
         "run_busy": "Ik ben nog met een andere vraag bezig. Wacht even tot die klaar is.",
@@ -1675,6 +1677,40 @@
         "audience": "Voor {audience}",
         "howTo": "Hoe pak je het aan?"
       }
+    },
+    "chat": {
+      "title": "Vraag het aan {name}",
+      "intro": "Ik lees alles van dit event en de vorige edities, en zeg waar ik het vond. Ik kan nog niets voor je aanpassen.",
+      "starters": {
+        "missing": "Wat ontbreekt er nog?",
+        "budget": "Hoe staat de begroting ervoor?",
+        "lastYear": "Wat deden we vorig jaar?"
+      },
+      "placeholder": "Stel {name} een vraag over dit event",
+      "send": "Versturen",
+      "newConversation": "Nieuw gesprek",
+      "conversations": "Gesprekken",
+      "noConversations": "Nog geen gesprekken",
+      "delete": "Gesprek verwijderen",
+      "deleteTitle": "Dit gesprek verwijderen?",
+      "deleteBody": "Je ziet het niet meer, en {name} leest het niet meer.",
+      "deleteConfirm": "Verwijderen",
+      "you": "Jij",
+      "thinking": "{name} denkt na…",
+      "reading": {
+        "list_editions": "{name} bekijkt de edities…",
+        "get_event": "{name} leest de gegevens van het event…",
+        "get_tasks": "{name} leest de taken…",
+        "get_planning": "{name} bekijkt de planning…",
+        "get_budget": "{name} leest de begroting…",
+        "get_suppliers": "{name} bekijkt de leveranciers…",
+        "get_promotion": "{name} bekijkt de promotie…",
+        "get_files": "{name} bekijkt de bestanden…",
+        "get_activity": "{name} leest wat er veranderde…"
+      },
+      "sources": "Bronnen",
+      "stop": "Stoppen",
+      "about": "{name} over {event}"
     }
   }
 }

@@ -27,6 +27,7 @@ function harness(only?: AiFeature, answer = '{}') {
           },
         }),
     },
+    providers: ['openai'],
     maxCents: 1000,
     only,
     log: (line) => lines.push(line),
@@ -44,6 +45,7 @@ describe('eval sets', () => {
     ['rule_drafting', 'rule-text'],
     ['allocation', 'rule-notes'],
     ['budget_review', 'budget-review'],
+    ['mila_chat', 'mila-chat'],
   ] as const)('%s alone runs only its own prompt', async (feature, prompt) => {
     const { evals, prompts, calls } = harness(feature);
     await runEvalSets(evals);

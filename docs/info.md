@@ -364,7 +364,7 @@ Statuses:
 
 **Event overview (dashboard, decided 24 November 2026).** One page per event that shows at a glance what still needs attention.
 
-- **Header:** the event name, then one compact line: dates · location · "Vorige editie" (only when there is one). An "Bewerken" action for the other fields, and an "Vraag Mila" button that opens the agent in a large modal (her open questions are counted on the button). The status banner (Mila proposing to publish or complete the event) stays above the cards.
+- **Header:** the event name, then one compact line: dates · location · "Vorige editie" (only when there is one). An "Bewerken" action for the other fields, and an "Vraag Mila" button that opens her Mila tab (§7.13). Beside it, when she has open questions, "n vragen voor jou" links to the task page, where they wait. The status banner (Mila proposing to publish or complete the event) stays above the cards.
 - **Cards, in a fixed order** (they never reorder by urgency; the status colors draw the eye). Compact cards with only what needs attention. On desktop the small cards (Countdown, Budget) stack in the left column and the large ones (Tasks, Planning) in the right two columns, so no card stretches to its neighbour's height; on mobile they stack as Countdown, Tasks, Planning, Budget. Each card's title and its "Bekijk …" link open the module.
 - **Phases follow the dates:** before the start, during (start to end) and after the end.
   - **Countdown:** days to go, a ring of the time elapsed since the event was created, and at most two upcoming milestones (registration closes, setup starts). During: "Nu bezig", with the end. After, it becomes **Wrap-up**: expected against actual attendance (asking for the actual number when it's missing), tasks left open, and a link to write the retrospective. This card has no status color.
@@ -384,7 +384,7 @@ Statuses:
 - In a card with data she only speaks when she has something concrete: pending suggestions to review, or a check for missing tasks that hasn't run in 14 days (only more than 7 days before the event). Never a generic "I can help", with one exception: without a promotion plan, the Promotie card offers one in a small chip.
 - Her setup offer in an empty card is always shown in full (it is the empty state). Of her other hints at most one on the page is highlighted, chosen by priority, and none while the status banner shows; the rest are a small chip.
 - A dismissed hint stays away for that user and event until its situation changes (`mila_hint_dismissal`: user, event, hint key and a fingerprint of the situation).
-- Her task suggestions are reviewed on the task page; her questions in the "Vraag Mila" modal.
+- Her task suggestions and her questions are on the task page.
 
 ### 7.3 Task Management
 
@@ -890,6 +890,20 @@ Organizers already have most of an event on paper: last year's script, a budget 
 
 **Evals:** a script, a budget spreadsheet, a meeting report, and all three together. They decide whether `gpt-5.4-mini` is good enough. **Result (2 December 2026):** of 29 code checks, a run fails 0 to 2, a different one each time (a missed task, a date that wasn't moved): the model varies, the planner's rules hold. Kept for now, as every proposal is checked by the organizer; whether a stronger model is worth its price is still open.
 
+### 7.13 Mila's Chat: the Agent (decided 8 December 2026, cards 142, 144–147)
+
+An organizer talks to Mila about one event in plain Dutch ("wat ontbreekt er nog?", "wat betaalden we vorig jaar voor de tent?"). She decides which data to read, in several steps, and answers with sources. She acts only through the same proposals as the features (card 145); she never changes anything herself.
+
+- **Where:** a **Mila** tab on the event. "Vraag Mila" on the overview opens it. The chat is the whole page: no event header above it, no box around it, one reading column with the input at the bottom; her task helpers and questions stay on the task page, and asking her for tasks from the chat comes with card 145. From card 145 the MilaBars on other pages link to it with the question filled in. No side panel (§11). An empty conversation shows three starter questions: "Wat ontbreekt er nog?", "Hoe staat de begroting ervoor?", "Wat deden we vorig jaar?". Works on a phone.
+- **Conversations:** kept per event and per organizer; only the organizer who started one sees it. They can start a new one at any time. Deleting one is a soft delete: hidden in the app and no longer read by Mila, but kept, and still counted in the pilot metrics. The GDPR pass (card 131, §14 Rule 6) adds them to the erasure flow, which will anonymize their content. Conversations don't feed `ai_memory`.
+- **Read tools:** event and Publiek, tasks, teams and shifts with coverage, budget with totals, suppliers, promotion, files (names only), activity log. `list_editions` gives the whole chain of previous editions, and every read tool takes an edition, so Mila can go back as far as she needs. Tools run as the organizer, with the same organization and permission checks as the API: the activity log names a task only when the task list would show it to them. No volunteer names or contact details: shifts show counts and coverage only ("bar zaterdag: 3 van 5 plaatsen"); event members (task owners, managers) are named.
+- **Sources:** tool results carry record references (E, T3, S2, B4…), as the context builders do. Mila writes them as markers (`[T3]`), and the chat shows each as a chip linking to the item: a task, team, shift or budget line opens on the item itself, a supplier on its page, a file on the event's files (there is no page per file), the event and its history on the overview. Code drops markers that point to a record no tool returned (the editions in her instructions count as returned, as `list_editions` gives the same list); a missing source is checked by evals (card 146). An answer the data doesn't hold says so.
+- **A turn is not a run:** each turn is a stored message with its own status and a `failure_reason` like a run's: `cap_reached`, `rate_limited` (the hourly limit), `step_limit` (still reading after the last step, also when she already wrote a first sentence) or `failed`. Mila being off is a 409 before a turn starts, not a stored failure. It streams while the organizer waits; an answer still being written after any turn could have ended (a crash, a redeploy) shows as failed. Usage is booked under the feature `mila_chat`, step by step, and counts in full up to the monthly cap, as the organizer asked for it. A step cut off by the turn's timeout or by the organizer stopping her is booked without tokens, as the provider reports none (as for the other features); a timeout as `timeout`, a stop as `error`. When the first provider fails before she said anything, the other takes over, but not after a timeout or a stop.
+- **Limits:** 60 turns per hour per organization (counted under a lock, so questions sent at once can't slip past it), 8 tool steps per turn, 3 minutes per turn, the last 20 messages sent to the model, always starting with a question (older ones stay stored and visible). A limit gets a Dutch answer that says which one.
+- **Models:** one model per provider for the whole turn (`mila_chat` in the catalog): Claude Sonnet 5.5 on Anthropic, OpenAI's larger 5.4 model on OpenAI. A first eval set runs with `pnpm ai:eval` (a question about last year, one the data can't answer, a request she can't do from the chat); the evals of card 146 add whole conversations and decide whether to split routing and answering. The other features use Claude Haiku 5.5 on Anthropic.
+- **Who:** the same rights as managing the event's tasks. Archived events: the tab is hidden and the backend answers 409 to every chat request, her conversations included.
+- **Later:** organizing tips with RAG (card 147, P0, after the chat), and searching inside all editions' data (P1).
+
 ---
 
 ## 8. P1 — First Major Release
@@ -1259,11 +1273,12 @@ AI features should use:
 - Human review.
 - Safe deterministic fallbacks.
 
-**Decision (November 2026): the Vercel AI SDK with OpenAI, behind our own `ai` module in Nest. No agent framework (Mastra and the like) for now.**
+**Decision (November 2026, confirmed 8 December 2026): the Vercel AI SDK, behind our own `ai` module in Nest, with OpenAI or Anthropic (Claude) as the provider. No agent framework (Mastra and the like); see `docs/adr/0001-agent-loop-on-ai-sdk-not-mastra.md`.**
 
-- **Why:** the hard parts of the agent are ours: grounded context, authorization, suggestion cards, evals and cost control. A framework would mostly duplicate what Nest, Drizzle and the activity log already do. The AI SDK is a library: it drops into a Nest service, validates structured output with Zod, reports token usage, ships mock models for tests, and streams to the frontend when the chat comes. Mastra has its own agent loop, so adopting it would replace our model calls; the pure prompts, output schemas and planners would carry over.
-- **Reviewed 1 December 2026, unchanged for now.** Every feature is still one structured call without tools. Mastra would add its own tables outside Drizzle, a second job system next to pg-boss, its own auth and frequent breaking releases. What could change this is the chat with memory and RAG (tips about organising, as Markdown in the repo, searched with pgvector on Neon): the chat ticket starts with a one-day spike that builds the same thin slice on the AI SDK and on Mastra, and then decides. The chat will only create the same proposals as the features do; the organizer accepts them.
-- **Models in code, not in env:** each feature has its own primary model (and optionally a fallback) in `src/ai/model-catalog.ts`, because features differ in what they need. `MODEL_PRICES` there converts token usage to euro cents. Only `OPENAI_API_KEY` is configuration; without it the AI features are off and the app works without suggestions.
+- **Why:** the hard parts of the agent are ours: grounded context, authorization, suggestion cards, evals and cost control. A framework would mostly duplicate what Nest, Drizzle and the activity log already do. The AI SDK is a library: it drops into a Nest service, validates structured output with Zod, reports token usage, ships mock models for tests, and streams to the frontend. Mastra has its own agent loop, so adopting it would replace our model calls.
+- **Decided 8 December 2026, without the planned spike (card 143).** Mila's chat agent (§7.13) is built on the AI SDK's own tool loop (`streamText` with tools) inside Nest. Mastra would add its own tables outside Drizzle, a second job system next to pg-boss, its own auth and frequent breaking releases, and the advantages don't outweigh that. Conversations, memory and RAG (tips about organising, as Markdown in the repo, searched with pgvector on Neon; a P0 card of its own, after the chat) are built on Drizzle. The chat only creates the same proposals as the features do; the organizer accepts them.
+- **The chat in the browser (decided 8 December 2026):** the AI SDK's `useChat` (`@ai-sdk/react`) reads her answer as the AI SDK's UI message stream, and the chat is drawn with AI Elements (Vercel's chat components on shadcn/ui, copied into `frontend/src/components/mila/elements` and restyled as Mila). Same SDK on both sides, so one stream protocol; TanStack AI was considered and left out: a second AI library next to the AI SDK, and not yet 1.0.
+- **Models in code, the provider in env:** each feature has its own primary model and fallback per provider in `src/ai/model-catalog.ts`, because features differ in what they need. `AI_PROVIDER` (`openai` or `anthropic`) picks which provider's models are used; switching is changing that one line and restarting. Each provider needs its own key (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); without the chosen provider's key the AI features are off and the app works without suggestions. When the other provider's key is set too, a feature falls back to that provider's model when the primary fails. `MODEL_PRICES` converts token usage to euro cents for both, so the cap holds whichever answers.
 
 **Mila (decided November 2026).** The agent is presented as Mila, with her picture (`frontend/public/mila_pf.png`) and her own purple colors (`--mila-*` in `globals.css`), so everything the AI proposes is recognisable at a glance. Her building blocks are in `frontend/src/components/mila`: MilaBar (with a live status), MilaAskDialog, MilaInput, MilaProposal (the dashed surface), MilaDecisionButtons, MilaHint, MilaAddAll, MilaPanel, MilaBubble (her questions), MilaThinking, MilaBadge and MilaAvatar, plus the `mila` and `mila-soft` button variants. Use them wherever AI shows up in the app. The prompts speak as Mila.
 
@@ -1279,7 +1294,7 @@ AI features should use:
 
 - **"Zoek ontbrekende taken":** a task-suggestion run in the background. Mila compares the event with last year and with events like it, and her suggestions are decided on one by one.
 - **"Help me taken maken":** the organizer types or pastes their own list. Mila turns it into tasks while they wait (`task_drafting`, `POST /events/:id/ai/task-drafts`): titles, deadlines resolved from "tegen 1 dec", members matched by name, and tasks that already exist flagged. The organizer checks and edits them in the dialog, and nothing is created until they click "Maak N taken aan". The created tasks carry the drafting run as their source in the activity log.
-- **On the task page** Mila is one line above the board (`MilaBar`), and her suggested tasks stand in the list and in the board's first column as dashed proposals; her questions and event fields are cards above it. **On the overview** she speaks inside the cards, at most one highlighted hint at a time, and opens in full from "Vraag Mila" (§7.2).
+- **On the task page** Mila is one line above the board (`MilaBar`), and her suggested tasks stand in the list and in the board's first column as dashed proposals; her questions and event fields are cards above it. **On the overview** she speaks inside the cards, at most one highlighted hint at a time, and "Vraag Mila" opens her Mila tab (§7.2, §7.13).
 
 How the agent works (`backend/src/ai`):
 
@@ -1774,7 +1789,7 @@ Design data retention and deletion from the beginning.
 - data processing agreements with every provider used;
 - EU data residency;
 - data minimization in the context builders, and in the quotes from source documents that stay with the proposals (§7.12);
-- `ai_memory` and `ai_suggestion` in the delete-and-anonymize flow.
+- `ai_memory`, `ai_suggestion` and Mila's conversations (§7.13) in the delete-and-anonymize flow.
 
 ---
 

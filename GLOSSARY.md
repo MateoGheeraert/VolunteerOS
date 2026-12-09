@@ -20,6 +20,10 @@ _Avoid_: Previous edition
 What happens when during the event itself, for visitors or only for the organizers. Work to be done is a task, and a time slot for volunteers is a shift.
 _Avoid_: Program, planning, schedule
 
+**Conversation**:
+A chat between one organizer and Mila about one event, kept so it can be continued. An organizer can start a new one at any time.
+_Avoid_: Chat session, thread
+
 **Previous edition**:
 The event in VolunteerOS that another event continues. Editions form one chain, in date order.
 _Avoid_: Earlier event, last year

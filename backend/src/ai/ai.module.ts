@@ -2,10 +2,12 @@ import { Module } from '@nestjs/common';
 import { ENV, type Env } from '../config/env.js';
 import { BudgetModule } from '../features/budget/budget.module.js';
 import { EventsModule } from '../features/events/events.module.js';
+import { LabelsModule } from '../features/labels/labels.module.js';
 import { PlanningModule } from '../features/planning/planning.module.js';
 import { PromotionModule } from '../features/promotion/promotion.module.js';
 import { SuppliersModule } from '../features/suppliers/suppliers.module.js';
 import { TasksModule } from '../features/tasks/tasks.module.js';
+import { UploadsModule } from '../features/uploads/uploads.module.js';
 import { AiClient } from './ai-client.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiEventController, AiOrganizationController } from './ai.controller.js';
@@ -14,6 +16,11 @@ import { AllocationController } from './allocation/allocation.controller.js';
 import { AllocationRunner } from './allocation/allocation.runner.js';
 import { AllocationService } from './allocation/allocation.service.js';
 import { AiAvailabilityModule } from './availability/ai-availability.module.js';
+import { MilaChatAgent } from './chat/mila-chat.agent.js';
+import { MilaChatController } from './chat/mila-chat.controller.js';
+import { MilaChatRepository } from './chat/mila-chat.repository.js';
+import { MilaChatService } from './chat/mila-chat.service.js';
+import { MilaChatTools } from './chat/mila-chat.tools.js';
 import { BudgetReviewController } from './budget-review/budget-review.controller.js';
 import { BudgetReviewRunner } from './budget-review/budget-review.runner.js';
 import { BudgetReviewService } from './budget-review/budget-review.service.js';
@@ -48,7 +55,7 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
 /**
  * The AI agent: the model client with its usage ledger and cap, the run worker, the API every
  * feature shares (suggestions, memory, usage), and one controller, service and (when queued)
- * runner per feature. See docs/info.md "AI agent".
+ * runner per feature, and her chat. See docs/info.md "AI agent" and §7.13.
  */
 @Module({
   imports: [
@@ -61,6 +68,8 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     PlanningModule,
     PromotionModule,
     SuppliersModule,
+    LabelsModule,
+    UploadsModule,
   ],
   controllers: [
     AiEventController,
@@ -74,6 +83,7 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     RuleDraftsController,
     DocumentReviewController,
     DocumentReviewAvailabilityController,
+    MilaChatController,
   ],
   providers: [
     {
@@ -103,6 +113,10 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     DocumentReviewRepository,
     DocumentReviewService,
     DocumentReviewRunner,
+    MilaChatRepository,
+    MilaChatTools,
+    MilaChatAgent,
+    MilaChatService,
   ],
 })
 export class AiModule {}

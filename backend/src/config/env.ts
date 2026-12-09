@@ -29,10 +29,13 @@ const envSchema = z.object({
   JOB_WORKERS: z.enum(['on', 'off']).default('on'),
 
   /**
-   * Unset turns the AI features off: runs fail fast and the app works without suggestions. Which
-   * model each feature uses is decided in code (src/ai/model-catalog.ts).
+   * Which provider's models Mila uses. Without that provider's key the AI features are off: runs
+   * fail fast and the app works without suggestions. When the other provider has a key too, it is
+   * the fallback. Which model each feature uses is decided in code (src/ai/model-catalog.ts).
    */
+  AI_PROVIDER: z.enum(['openai', 'anthropic']).default('openai'),
   OPENAI_API_KEY: z.string().min(1).optional(),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
   /** What one organization may spend on AI per calendar month, in euro cents. */
   AI_MONTHLY_CAP_CENTS: z.coerce.number().int().nonnegative().default(1000),
 

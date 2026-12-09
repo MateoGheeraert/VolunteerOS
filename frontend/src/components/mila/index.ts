@@ -14,8 +14,11 @@
  * - MilaBubble: her asking or telling something.
  * - MilaThinking: while she works. MilaBadge: "Voorstel van Mila", or another label.
  * - MilaAvatar: her face alone.
+ *
+ * Her chat is built from AI Elements in `./elements` (Vercel's chat components on shadcn/ui,
+ * copied in and changed like our own): Conversation, Message, PromptInput and Suggestion.
  */
-export { MILA_INSTRUCTION_MAX } from './limits';
+export { MILA_INSTRUCTION_MAX, MILA_QUESTION_MAX } from './limits';
 export { MilaAddAll } from './mila-add-all';
 export { MilaAskDialog } from './mila-ask-dialog';
 export { MILA_NAME, MilaAvatar } from './mila-avatar';

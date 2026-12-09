@@ -25,7 +25,7 @@ How it works: "AI" in section 11 of [docs/info.md](docs/info.md), and the princi
 - **Mila proposes, the organizer accepts.** Accepting runs the normal service as the organizer.
 - **Grounded**: every suggestion cites a record that was sent to the model; the planner drops the rest.
 - **One shape per feature**: thin controller and service; pure context, prompt, output-schema and plan files, which the coming chat can call as tools.
-- **Models in code**: each feature's model is in `src/ai/model-catalog.ts` (`FEATURE_MODELS`, `MODEL_PRICES`). Environment variables never choose a model. OpenAI only; ask before adding a provider.
+- **Models in code**: each feature's model per provider is in `src/ai/model-catalog.ts` (`FEATURE_MODELS`, `MODEL_PRICES`). Environment variables never choose a model, only the provider (`AI_PROVIDER`: OpenAI or Anthropic). Ask before adding a third provider.
 - **Prompt changes** bump the prompt version and add or update an eval case in `src/ai/evals`.
 
 ## Frontend
@@ -36,7 +36,7 @@ The structure is in [frontend/README.md](frontend/README.md); the visual style i
 - **Lists people add many lines to** (budget lines) use an inline row instead: Enter adds the line and refocuses the first field. Details go in the line's dialog.
 - **Meaning is shown in the content**: colored signed amounts, badges, text. Rows and cards have no colored side border (`border-l-*` accents).
 - **Colors come from the variables** in `globals.css`, text from `src/messages/nl.json` (Dutch, informal "je").
-- **Mila's UI** uses the building blocks in `src/components/mila`.
+- **Mila's UI** uses the building blocks in `src/components/mila`. Her chat also uses AI Elements (`src/components/mila/elements`, copied in from Vercel's shadcn registry): change those files like our own, and keep them in Mila's style.
 
 ## Tests
 

@@ -42,6 +42,7 @@ const updatedAt = timestamp('updated_at', { withTimezone: true })
  * - `allocation`: reading the volunteers' notes, then the solver's proposal of who goes where.
  * - `budget_review`: "Mila, bekijk mijn begroting": missing budget lines and an insight.
  * - `document_review`: what an event's source documents say (docs/info.md §7.12).
+ * - `mila_chat`: a turn of Mila's chat (docs/info.md §7.13); not a run, so `ai_usage` only.
  */
 export const aiFeatureEnum = pgEnum('ai_feature', [
   'task_suggestions',
@@ -52,6 +53,7 @@ export const aiFeatureEnum = pgEnum('ai_feature', [
   'allocation',
   'budget_review',
   'document_review',
+  'mila_chat',
 ]);
 /** What started a run: a person asking, or something that happened. */
 export const aiTriggerEnum = pgEnum('ai_trigger', [

@@ -155,6 +155,13 @@
       "when": 1796163029913,
       "tag": "0021_document_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796763155308,
+      "tag": "0022_mila_chat",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 # VolunteerOS frontend
 
-Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, Tailwind v4, shadcn/ui (Radix, "Maia" preset, restyled). Product decisions: [docs/info.md](../docs/info.md).
+Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, Tailwind v4, shadcn/ui (Radix, "Maia" preset, restyled). Mila's chat: the AI SDK's `useChat` with AI Elements (`src/components/mila/elements`, from the shadcn registry `https://elements.ai-sdk.dev/api/registry/<name>.json`; add with `npx shadcn@latest add <url>`, decline overwriting our `ui/` files, and move the new file from `src/components/ai-elements` into `src/components/mila/elements`). Product decisions: [docs/info.md](../docs/info.md).
 
 > Next.js 16 differs from older versions (for example `proxy.ts` replaces `middleware.ts`, and request data must sit behind `<Suspense>`). Its docs ship in `node_modules/next/dist/docs/`; read them before changing routing or caching.
 
@@ -8,17 +8,18 @@ Next.js 16 (App Router, Cache Components, Partial Prefetching), React 19, Tailwi
 
 Browsers only ever talk to Next.js. Nest is private. Everything that talks to Nest lives in `src/server/` (server-only; a lint rule forbids SDK imports anywhere else).
 
-| Path                                 | What                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `src/server/api.ts`                  | Runtime config of the generated SDK: adds cookie, client IP and `X-Internal-Secret`; throws `ApiError`. |
-| `src/server/query.ts`                | `query(sdkCall())` for reads: API errors become login, onboarding, forbidden or not-found pages.        |
-| `src/server/action-client.ts`        | `actionClient` (next-safe-action) for writes: validates input, turns every failure into a form error.   |
-| `src/server/<feature>/queries.ts`    | Reads (`getX`, `listX`).                                                                                |
-| `src/server/<feature>/actions.ts`    | Writes (`createX`, `updateX`, …), `'use server'` once at the top.                                       |
-| `src/server/auth.ts`                 | Server-side Better Auth reads (session, organizations, invitation), validated with Zod.                 |
-| `src/app/api/auth/[...all]/route.ts` | Forwards `/api/auth/*` to Nest with the secret, so the session cookie is first-party on this origin.    |
-| `src/lib/auth-client.ts`             | Better Auth browser client (sign-in/up, organization switching, invitations).                           |
-| `src/proxy.ts`                       | Redirects to `/login` when there is no session cookie. Convenience only: Nest authorizes everything.    |
+| Path                                 | What                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/server/api.ts`                  | Runtime config of the generated SDK: adds cookie, client IP and `X-Internal-Secret`; throws `ApiError`.                                |
+| `src/server/query.ts`                | `query(sdkCall())` for reads: API errors become login, onboarding, forbidden or not-found pages.                                       |
+| `src/server/action-client.ts`        | `actionClient` (next-safe-action) for writes: validates input, turns every failure into a form error.                                  |
+| `src/server/<feature>/queries.ts`    | Reads (`getX`, `listX`).                                                                                                               |
+| `src/server/<feature>/actions.ts`    | Writes (`createX`, `updateX`, …), `'use server'` once at the top.                                                                      |
+| `src/server/auth.ts`                 | Server-side Better Auth reads (session, organizations, invitation), validated with Zod.                                                |
+| `src/server/stream.ts`               | `forwardStream` for route handlers that pass a Nest event stream on (`/api/events/[eventId]/ai/stream`, Mila's chat at `.../ai/chat`). |
+| `src/app/api/auth/[...all]/route.ts` | Forwards `/api/auth/*` to Nest with the secret, so the session cookie is first-party on this origin.                                   |
+| `src/lib/auth-client.ts`             | Better Auth browser client (sign-in/up, organization switching, invitations).                                                          |
+| `src/proxy.ts`                       | Redirects to `/login` when there is no session cookie. Convenience only: Nest authorizes everything.                                   |
 
 Adding a feature:
 
