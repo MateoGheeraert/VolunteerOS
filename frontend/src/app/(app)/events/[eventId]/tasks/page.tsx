@@ -14,10 +14,13 @@ import { listTasks } from '@/server/tasks/queries';
 
 export const metadata: Metadata = { title: 'Taken' };
 
-export default function EventTasksPage({ params }: PageProps<'/events/[eventId]/tasks'>) {
+export default function EventTasksPage({
+  params,
+  searchParams,
+}: PageProps<'/events/[eventId]/tasks'>) {
   return (
     <Suspense fallback={<Skeleton className="h-96 rounded-card bg-card" />}>
-      <EventTasks params={params} />
+      <EventTasks params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -26,8 +29,13 @@ export default function EventTasksPage({ params }: PageProps<'/events/[eventId]/
  * The event's preparation tasks. The backend decides what each person sees (managers: all;
  * members: their own and unassigned ones) and may do; `canManage` only decides which controls show.
  */
-async function EventTasks({ params }: Pick<PageProps<'/events/[eventId]/tasks'>, 'params'>) {
+async function EventTasks({
+  params,
+  searchParams,
+}: Pick<PageProps<'/events/[eventId]/tasks'>, 'params' | 'searchParams'>) {
   const { eventId } = await params;
+  // `?task=` opens that task, e.g. from a source chip in Mila's chat.
+  const { task: openTask } = await searchParams;
   const [event, tasks, labels, me, members, managers, mila, t] = await Promise.all([
     getEvent(eventId),
     listTasks(eventId),
@@ -53,6 +61,7 @@ async function EventTasks({ params }: Pick<PageProps<'/events/[eventId]/tasks'>,
         canManage={canManage}
         readOnly={readOnly}
         today={todayInBrussels()}
+        initialOpenId={typeof openTask === 'string' ? openTask : undefined}
         labels={labels}
         members={members
           .map((member) => ({ userId: member.user.id, name: member.user.name }))

@@ -92,6 +92,20 @@ import { ShiftForm } from './shift-form';
 import { AddTeam, TeamForm, TeamQuickAdd } from './team-forms';
 import { VolunteerForm } from './volunteer-form';
 
+/** What the page asks the board to open on load. */
+export interface PlanningOpen {
+  team?: string | undefined;
+  shift?: string | undefined;
+}
+
+/** The pane to open on load: a team or shift that is on the board, or none. */
+function openedPane(planning: Planning, { team, shift }: PlanningOpen): Pane {
+  if (shift && planning.shifts.some((s) => s.id === shift))
+    return { kind: 'shift', shiftId: shift };
+  if (team && planning.teams.some((t) => t.id === team)) return { kind: 'team', teamId: team };
+  return null;
+}
+
 type Pane =
   | { kind: 'team'; teamId: string }
   | { kind: 'shift'; shiftId: string }
@@ -133,11 +147,14 @@ export function PlanningBoard({
   readOnly,
   proposal = null,
   mila = null,
+  initialOpen = {},
 }: {
   event: Event;
   planning: Planning;
   canManage: boolean;
   readOnly: boolean;
+  /** A team or shift to open on load (`?team=`, `?shift=`, e.g. from a chip in Mila's chat). */
+  initialOpen?: PlanningOpen;
   /** Mila's open allocation: her draft chips on the shifts (docs/info.md §7.7.1 C). */
   proposal?: Proposal | null;
   /** Mila's team and shift proposals, shown in the schedule itself. */
@@ -145,7 +162,7 @@ export function PlanningBoard({
 }) {
   const t = useTranslations();
   const editable = canManage && !readOnly;
-  const [pane, setPane] = useState<Pane>(null);
+  const [pane, setPane] = useState<Pane>(() => openedPane(planning, initialOpen));
   const [day, setDay] = useState<string>('all');
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [pending, startTransition] = useTransition();

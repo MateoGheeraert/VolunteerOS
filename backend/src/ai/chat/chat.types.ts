@@ -23,3 +23,20 @@ export const chatSourceSchema = z.object({
 });
 export type ChatSource = z.infer<typeof chatSourceSchema>;
 export type ChatSourceType = ChatSource['type'];
+
+/** Mila's read tools by name: what the chat says she is reading while she uses one. */
+export const CHAT_TOOLS = [
+  'list_editions',
+  'get_event',
+  'get_tasks',
+  'get_planning',
+  'get_budget',
+  'get_suppliers',
+  'get_promotion',
+  'get_files',
+  'get_activity',
+] as const;
+export const chatToolSchema = z.enum(CHAT_TOOLS);
+export type ChatTool = z.infer<typeof chatToolSchema>;
+export const isChatTool = (name: string): name is ChatTool =>
+  (CHAT_TOOLS as readonly string[]).includes(name);

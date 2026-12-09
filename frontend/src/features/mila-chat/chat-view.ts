@@ -6,14 +6,16 @@ export function sourceHref(source: MilaChatSource): string {
   const event = `/events/${source.eventId}`;
   switch (source.type) {
     case 'task':
-      return `${event}/tasks`;
+      return `${event}/tasks?task=${source.id}`;
     case 'team':
+      return `${event}/planning?team=${source.id}`;
     case 'shift':
-      return `${event}/planning`;
+      return `${event}/planning?shift=${source.id}`;
     case 'budget_entry':
       return `${event}/budget?entry=${source.id}`;
     case 'supplier':
       return `/suppliers/${source.id}`;
+    // Files are a list without a view per file, and the activity has no page of its own.
     case 'upload':
       return `${event}/files`;
     case 'event':

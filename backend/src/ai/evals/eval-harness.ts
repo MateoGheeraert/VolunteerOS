@@ -1,4 +1,11 @@
+import { generateText, stepCountIs, tool } from 'ai';
+import { z } from 'zod';
 import type { AiFeature } from '../../db/schema/index.js';
+import { RefRegistry, resolveMarkers } from '../chat/chat-refs.js';
+import { CHAT_LIMITS } from '../chat/chat-rules.js';
+import { formatEditions, type EditionLine } from '../chat/chat-tool-format.js';
+import { CHAT_TOOLS, type ChatSource, type ChatTool } from '../chat/chat.types.js';
+import { CHAT_TOOL_DESCRIPTIONS, editionInput, milaChatSystem } from '../chat/mila-chat.prompt.js';
 import { generateStructured, type StructuredPrompt } from '../generate-structured.js';
 import {
   costMillicents,
@@ -28,6 +35,31 @@ export interface EvalCase<T, Plan> extends StructuredPrompt<T> {
   checks: { name: string; pass: (plan: Plan) => boolean }[];
   /** The result in a few lines, for reading along. */
   show: (plan: Plan) => string[];
+}
+
+/** What Mila made of a chat case: her answer after the server dropped unknown markers. */
+export interface ChatEvalAnswer {
+  /** Her text, markers to records no tool returned already dropped. */
+  text: string;
+  /** Refs she wrote that no tool returned (dropped from `text`). */
+  unknownRefs: string[];
+  sources: ChatSource[];
+  /** The tools she called, in order, with the edition she asked for. */
+  called: { tool: ChatTool; edition: string | undefined }[];
+}
+
+/**
+ * A chat case: one question on a fixed event, what each read tool returns there, and what must
+ * hold of her answer. A tool left out answers that there is nothing.
+ */
+export interface ChatEvalCase {
+  name: string;
+  question: string;
+  today: string;
+  /** The event of the chat first, then its previous editions. */
+  editions: EditionLine[];
+  tools: Partial<Record<ChatTool, (refs: RefRegistry, edition: string | undefined) => string>>;
+  checks: { name: string; pass: (answer: ChatEvalAnswer) => boolean }[];
 }
 
 /** A case, with its types taken from its schema and planner. */
@@ -70,6 +102,19 @@ export class EvalHarness {
     return plans;
   }
 
+  /**
+   * Runs the chat's cases the way a turn runs (the AI SDK's tool loop with her prompt, tool
+   * descriptions and step limit), on each of the feature's models by itself.
+   */
+  async runChat(feature: AiFeature, promptVersion: string, cases: ChatEvalCase[]): Promise<void> {
+    const { only } = this.options;
+    if (only && only !== feature) return;
+    this.log(`\nPrompt ${promptVersion}\n`);
+    for (const model of featureModels(feature, this.options.providers)) {
+      for (const testCase of cases) await this.runChatCase(model, testCase);
+    }
+  }
+
   /** A check over several cases' plans. */
   check(model: ModelId, name: string, ok: boolean): void {
     if (!ok) this.failures++;
@@ -108,6 +153,68 @@ export class EvalHarness {
       this.failures++;
       this.log(`${model} · ${testCase.name} · ERROR ${String(error)}`);
       return undefined;
+    } finally {
+      this.spentMillicents += cost;
+    }
+  }
+  private async runChatCase(model: ModelId, testCase: ChatEvalCase): Promise<void> {
+    const { resolver, maxCents } = this.options;
+    if (this.spentMillicents / 1000 >= maxCents) {
+      throw new EvalBudgetError(`Stopped: the cost limit of ${maxCents} cents was reached.`);
+    }
+    const started = Date.now();
+    const refs = new RefRegistry();
+    const called: ChatEvalAnswer['called'] = [];
+    const editions = formatEditions(testCase.editions, refs);
+    const tools = Object.fromEntries(
+      CHAT_TOOLS.map((name) => [
+        name,
+        tool({
+          description: CHAT_TOOL_DESCRIPTIONS[name],
+          inputSchema: name === 'list_editions' ? z.object({}) : editionInput,
+          execute: async (input: { edition?: string | undefined }) => {
+            called.push({ tool: name, edition: input.edition });
+            if (name === 'list_editions') return editions;
+            return testCase.tools[name]?.(refs, input.edition) ?? 'Niets gevonden.';
+          },
+        }),
+      ]),
+    );
+    let cost = 0;
+    try {
+      const result = await generateText({
+        model: resolver.resolve(model),
+        system: milaChatSystem({ today: testCase.today, editions }),
+        messages: [{ role: 'user', content: testCase.question }],
+        tools,
+        stopWhen: stepCountIs(CHAT_LIMITS.stepsPerTurn),
+        maxRetries: 1,
+        timeout: CHAT_LIMITS.turnTimeoutMs,
+      });
+      cost = costMillicents(priceOf(model), {
+        inputTokens: result.totalUsage.inputTokens ?? 0,
+        outputTokens: result.totalUsage.outputTokens ?? 0,
+      });
+      const { text, sources } = resolveMarkers(result.text, refs);
+      const answer: ChatEvalAnswer = {
+        text,
+        unknownRefs: [...result.text.matchAll(/\[([A-Z]\d+(?:\s*,\s*[A-Z]\d+)*)\]/g)]
+          .flatMap((marker) => (marker[1] ?? '').split(',').map((ref) => ref.trim()))
+          .filter((ref) => refs.get(ref) === undefined),
+        sources,
+        called,
+      };
+      const results = testCase.checks.map((check) => ({ ...check, ok: check.pass(answer) }));
+      this.failures += results.filter((check) => !check.ok).length;
+      this.log(
+        `${model} · ${testCase.name} · ${result.steps.length} steps · ${Date.now() - started} ms · ${(cost / 1000).toFixed(2)} ct`,
+      );
+      for (const check of results) this.log(`  ${check.ok ? '✓' : '✗'} ${check.name}`);
+      this.log(`  tools: ${called.map((c) => `${c.tool}(${c.edition ?? ''})`).join(', ')}`);
+      this.log(`  ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
+    } catch (error) {
+      this.failures++;
+      this.log(`${model} · ${testCase.name} · ERROR ${String(error)}`);
     } finally {
       this.spentMillicents += cost;
     }

@@ -4,7 +4,10 @@ import {
   conversationTitle,
   editionChain,
   historyForModel,
+  mayFallBack,
+  staleBefore,
   turnAllowed,
+  turnFailure,
 } from './chat-rules.js';
 
 describe('editionChain', () => {
@@ -73,6 +76,54 @@ describe('historyForModel', () => {
       { role: 'assistant', content: 'assistant 3' },
       { role: 'user', content: 'user 4' },
     ]);
+  });
+
+  it('starts with a question, not with an answer whose question fell outside the window', () => {
+    // 11 turns and the new question: the last 20 would start with an answer.
+    const messages = [
+      ...Array.from({ length: 22 }, (_, n) => message(n, n % 2 === 0 ? 'user' : 'assistant')),
+      message(22, 'user'),
+      { role: 'assistant' as const, content: '', status: 'answering' as const },
+    ];
+    const history = historyForModel(messages);
+    expect(history[0]?.role).toBe('user');
+    expect(history).toHaveLength(CHAT_LIMITS.historyMessages - 1);
+    expect(history.at(-1)).toEqual({ role: 'user', content: 'user 22' });
+  });
+});
+
+describe('turnFailure', () => {
+  it('is nothing when she answered', () => {
+    expect(turnFailure({ text: 'De tent kostte € 400 [B1].', finishReason: 'stop' })).toBeNull();
+  });
+
+  it('is the step limit when she was still reading, also after a first sentence', () => {
+    expect(turnFailure({ text: '', finishReason: 'tool-calls' })).toBe('step_limit');
+    expect(turnFailure({ text: 'Ik kijk even in de begroting…', finishReason: 'tool-calls' })).toBe(
+      'step_limit',
+    );
+  });
+
+  it('is a failure when she said nothing', () => {
+    expect(turnFailure({ text: '  ', finishReason: 'stop' })).toBe('failed');
+  });
+});
+
+describe('mayFallBack', () => {
+  it('lets the other provider try when the first said nothing', () => {
+    expect(mayFallBack({ text: '', stopped: false })).toBe(true);
+  });
+
+  it('not once she said something, nor when the turn was stopped or timed out', () => {
+    expect(mayFallBack({ text: 'Ik kijk', stopped: false })).toBe(false);
+    expect(mayFallBack({ text: '', stopped: true })).toBe(false);
+  });
+});
+
+describe('staleBefore', () => {
+  it('leaves a whole turn, and a minute more, before an answer counts as stale', () => {
+    const now = new Date('2026-12-09T12:00:00Z');
+    expect(now.getTime() - staleBefore(now).getTime()).toBe(CHAT_LIMITS.turnTimeoutMs + 60_000);
   });
 });
 

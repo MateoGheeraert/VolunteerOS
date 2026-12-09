@@ -109,7 +109,7 @@ async function callModel<T>(
       durationMs: Date.now() - started,
       inputTokens: usage?.inputTokens ?? 0,
       outputTokens: usage?.outputTokens ?? 0,
-      error: describe(error),
+      error: describeError(error),
     };
   }
 }
@@ -122,6 +122,7 @@ function classify(error: unknown): FinishedCall['outcome'] {
   return 'error';
 }
 
-function describe(error: unknown): string {
+/** An error in one line for `ai_usage` and the logs. */
+export function describeError(error: unknown): string {
   return (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 500);
 }

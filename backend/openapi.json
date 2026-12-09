@@ -9824,7 +9824,7 @@
             "type": "object",
             "properties": {
               "tool": {
-                "type": "string"
+                "$ref": "#/components/schemas/MilaChatTool"
               }
             },
             "required": ["tool"],
@@ -9836,6 +9836,20 @@
         },
         "required": ["conversation", "reading", "answer"],
         "additionalProperties": false
+      },
+      "MilaChatTool": {
+        "type": "string",
+        "enum": [
+          "list_editions",
+          "get_event",
+          "get_tasks",
+          "get_planning",
+          "get_budget",
+          "get_suppliers",
+          "get_promotion",
+          "get_files",
+          "get_activity"
+        ]
       },
       "PromotionState": {
         "type": "object",

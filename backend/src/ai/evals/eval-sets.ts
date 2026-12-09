@@ -64,7 +64,9 @@ import {
 } from '../task-suggestions/task-suggestions.prompt.js';
 import { BUDGET_REVIEW_CASES } from './budget-review.fixtures.js';
 import { DOCUMENT_REVIEW_CASES } from './document-review.fixtures.js';
+import { MILA_CHAT_PROMPT_VERSION } from '../chat/mila-chat.prompt.js';
 import { evalCase, showDropped, type EvalCase, type EvalHarness } from './eval-harness.js';
+import { MILA_CHAT_CASES } from './mila-chat.fixtures.js';
 import { NOTES_CASES, RULE_TEXT_CASES, SHIFT_SUGGESTION_CASES } from './planning.fixtures.js';
 import {
   differentPicks,
@@ -86,6 +88,7 @@ export async function runEvalSets(evals: EvalHarness): Promise<void> {
   await notes(evals);
   await budgetReviews(evals);
   await documentReviews(evals);
+  await evals.runChat('mila_chat', MILA_CHAT_PROMPT_VERSION, MILA_CHAT_CASES);
 }
 
 /** Areas without anything in them, for the calls a case doesn't make. */

@@ -16,6 +16,7 @@ import { AllocationController } from './allocation/allocation.controller.js';
 import { AllocationRunner } from './allocation/allocation.runner.js';
 import { AllocationService } from './allocation/allocation.service.js';
 import { AiAvailabilityModule } from './availability/ai-availability.module.js';
+import { MilaChatAgent } from './chat/mila-chat.agent.js';
 import { MilaChatController } from './chat/mila-chat.controller.js';
 import { MilaChatRepository } from './chat/mila-chat.repository.js';
 import { MilaChatService } from './chat/mila-chat.service.js';
@@ -114,6 +115,7 @@ import { TaskSuggestionsService } from './task-suggestions/task-suggestions.serv
     DocumentReviewRunner,
     MilaChatRepository,
     MilaChatTools,
+    MilaChatAgent,
     MilaChatService,
   ],
 })

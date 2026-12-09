@@ -1346,7 +1346,7 @@
         "cap_reached": "Mijn maandbudget is op. Volgende maand kan ik weer helpen.",
         "unavailable": "Ik was even niet bereikbaar. Probeer het later opnieuw.",
         "failed": "Dat lukte me nu niet. Probeer het later opnieuw.",
-        "rate_limited": "Er werden het afgelopen uur al 60 vragen gesteld in jullie vereniging. Probeer het straks opnieuw.",
+        "rate_limited": "Jullie vereniging stelde het afgelopen uur al het maximum aantal vragen. Probeer het straks opnieuw.",
         "step_limit": "Ik moest te veel opzoeken voor deze vraag. Kun je ze wat kleiner maken?"
       },
       "refused": {
@@ -1706,8 +1706,7 @@
         "get_suppliers": "{name} bekijkt de leveranciers…",
         "get_promotion": "{name} bekijkt de promotie…",
         "get_files": "{name} bekijkt de bestanden…",
-        "get_activity": "{name} leest wat er veranderde…",
-        "other": "{name} zoekt het op…"
+        "get_activity": "{name} leest wat er veranderde…"
       },
       "sources": "Bronnen",
       "stop": "Stoppen",

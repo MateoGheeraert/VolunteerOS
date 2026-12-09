@@ -1,6 +1,5 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { stepCountIs, streamText, type ToolSet } from 'ai';
 import { recordActivity } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
@@ -12,17 +11,18 @@ import type {
   MilaTurnFailure,
 } from '../../db/schema/index.js';
 import { assertWritable } from '../../features/events/event-status.js';
-import { AiUsageService } from '../ai-usage.service.js';
 import { AiAvailability } from '../availability/ai-availability.js';
-import { costMillicents, featureModels, priceOf, type ModelId } from '../model-catalog.js';
-import { AI_MODEL_RESOLVER, type AiModelResolver } from '../model-resolver.js';
+import { describeError } from '../generate-structured.js';
+import { featureModels } from '../model-catalog.js';
 import { RefRegistry, resolveMarkers } from './chat-refs.js';
 import {
   CHAT_LIMITS,
   conversationTitle,
   editionChain,
   historyForModel,
+  mayFallBack,
   turnAllowed,
+  turnFailure,
 } from './chat-rules.js';
 import { formatEditions } from './chat-tool-format.js';
 import {
@@ -33,17 +33,14 @@ import {
   type MilaConversationDetailDto,
   type MilaConversationDto,
 } from './chat.api-schemas.js';
-import { MILA_CHAT_PROMPT_VERSION, milaChatSystem } from './mila-chat.prompt.js';
+import { MilaChatAgent } from './mila-chat.agent.js';
+import { milaChatSystem } from './mila-chat.prompt.js';
 import { MilaChatRepository, type ConversationOwner } from './mila-chat.repository.js';
 import { MilaChatTools } from './mila-chat.tools.js';
 
-/** How long a whole turn may take, all steps together. */
-export const CHAT_TURN_TIMEOUT_MS = 180_000;
-
 const HOUR_MS = 60 * 60 * 1000;
 
-/** The ids of her answer's text and of her saved answer in the UI message. */
-const TEXT_PART = 'text';
+/** The id of her saved answer's part in the UI message. */
 const ANSWER_PART = 'answer';
 
 /** A question stored and waiting for Mila's answer. */
@@ -54,22 +51,11 @@ export interface ChatTurn {
   allowed: boolean;
 }
 
-/** The budget ran out between two steps of a turn. */
-class CapReachedError extends Error {}
-
-/** What one model managed in a turn. */
-interface Attempt {
-  text: string;
-  steps: number;
-  finishReason: string | undefined;
-  error: unknown;
-  capReached: boolean;
-}
-
 /**
  * Mila's chat (docs/info.md §7.13). A turn is a stored question and answer, not a run: it
- * streams while the organizer waits. Her model calls are booked in `ai_usage` under `mila_chat`.
- * She only reads; proposals from the chat come with card 145.
+ * streams while the organizer waits. Her model calls (MilaChatAgent) are booked in `ai_usage`
+ * under `mila_chat`. She only reads; proposals from the chat come with card 145. Like all of Mila,
+ * every request on an archived event is refused with a 409.
  */
 @Injectable()
 export class MilaChatService {
@@ -77,14 +63,14 @@ export class MilaChatService {
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
-    @Inject(AI_MODEL_RESOLVER) private readonly resolver: AiModelResolver,
     private readonly availability: AiAvailability,
-    private readonly usage: AiUsageService,
+    private readonly agent: MilaChatAgent,
     private readonly chat: MilaChatRepository,
     private readonly tools: MilaChatTools,
   ) {}
 
   async list(org: OrgContext, access: EventAccess): Promise<MilaConversationDto[]> {
+    assertWritable(access.event);
     const rows = await this.chat.listConversations(ownerOf(org, access));
     return rows.map(toMilaConversationDto);
   }
@@ -94,6 +80,7 @@ export class MilaChatService {
     access: EventAccess,
     conversationId: string,
   ): Promise<MilaConversationDetailDto> {
+    assertWritable(access.event);
     const conversation = await this.findOwn(org, access, conversationId);
     const messages = await this.chat.listMessages(conversation);
     return { ...toMilaConversationDto(conversation), messages: messages.map(toMilaMessageDto) };
@@ -101,6 +88,7 @@ export class MilaChatService {
 
   /** A soft delete: hidden and no longer read by Mila, but kept (§7.13). */
   async delete(org: OrgContext, access: EventAccess, conversationId: string): Promise<void> {
+    assertWritable(access.event);
     const conversation = await this.findOwn(org, access, conversationId);
     await this.db.transaction(async (tx) => {
       await this.chat.deleteConversation(tx, conversation);
@@ -127,11 +115,11 @@ export class MilaChatService {
     const existing = input.conversationId
       ? await this.findOwn(org, access, input.conversationId)
       : undefined;
-    const allowed = turnAllowed(
-      await this.chat.countTurnsSince(org.organizationId, new Date(Date.now() - HOUR_MS)),
-    );
 
     return this.db.transaction(async (tx) => {
+      const allowed = turnAllowed(
+        await this.chat.countTurnsSince(tx, org.organizationId, new Date(Date.now() - HOUR_MS)),
+      );
       const conversation =
         existing ??
         (await this.chat.createConversation(tx, owner, conversationTitle(input.question)));
@@ -208,7 +196,7 @@ export class MilaChatService {
     try {
       const editions = editionChain(
         access.event.id,
-        await this.chat.listEditions(org.organizationId),
+        await this.chat.listEditionChain(org.organizationId, access.event.id),
       );
       const refs = new RefRegistry();
       const system = milaChatSystem({
@@ -218,13 +206,13 @@ export class MilaChatService {
       const tools = this.tools.build(org, editions, refs);
       const messages = historyForModel(await this.chat.listMessages(conversation));
       const turnSignal = AbortSignal.any([
-        AbortSignal.timeout(CHAT_TURN_TIMEOUT_MS),
+        AbortSignal.timeout(CHAT_LIMITS.turnTimeoutMs),
         ...(signal ? [signal] : []),
       ]);
 
       const models = featureModels('mila_chat', this.availability.providers);
       for (const [index, model] of models.entries()) {
-        const attempt = await this.attempt(org, model, index, {
+        const attempt = await this.agent.attempt(org, model, index, {
           system,
           messages,
           tools,
@@ -233,9 +221,8 @@ export class MilaChatService {
         });
         if (attempt.capReached) return await fail('cap_reached');
         if (attempt.error === undefined) {
-          if (attempt.text.trim() === '') {
-            return await fail(attempt.finishReason === 'tool-calls' ? 'step_limit' : 'failed');
-          }
+          const failure = turnFailure(attempt);
+          if (failure) return await fail(failure);
           const { text, sources } = resolveMarkers(attempt.text, refs);
           return await this.chat.finishMessage(answer, {
             status: 'done',
@@ -245,134 +232,14 @@ export class MilaChatService {
             model,
           });
         }
-        this.logger.warn(`mila_chat on ${model} failed: ${describe(attempt.error)}`);
-        // Once she has said something, another model would start over in front of the organizer.
-        if (attempt.text !== '' || signal?.aborted) break;
+        this.logger.warn(`mila_chat on ${model} failed: ${describeError(attempt.error)}`);
+        if (!mayFallBack({ text: attempt.text, stopped: turnSignal.aborted })) break;
       }
       return await fail('failed');
     } catch (error) {
-      this.logger.error(`Mila's answer ${answer.id} failed: ${describe(error)}`);
+      this.logger.error(`Mila's answer ${answer.id} failed: ${describeError(error)}`);
       return await fail('failed');
     }
-  }
-
-  /** One model's go at the turn: its steps, each booked, and the text streamed as it comes. */
-  private async attempt(
-    org: OrgContext,
-    model: ModelId,
-    attemptIndex: number,
-    turn: {
-      system: string;
-      messages: ReturnType<typeof historyForModel>;
-      tools: ToolSet;
-      writer: MilaChatWriter;
-      signal: AbortSignal;
-    },
-  ): Promise<Attempt> {
-    const booked = {
-      organizationId: org.organizationId,
-      runId: null,
-      feature: 'mila_chat' as const,
-      trigger: 'on_demand' as const,
-      model,
-      promptVersion: MILA_CHAT_PROMPT_VERSION,
-      attempt: attemptIndex,
-    };
-    const result: Attempt = {
-      text: '',
-      steps: 0,
-      finishReason: undefined,
-      error: undefined,
-      capReached: false,
-    };
-
-    const withinCap = async () => {
-      if (await this.usage.withinCap(org.organizationId, 'on_demand')) return true;
-      await this.usage.record({
-        ...booked,
-        outcome: 'cap_reached',
-        inputTokens: 0,
-        outputTokens: 0,
-        costMillicents: 0,
-        durationMs: 0,
-      });
-      return false;
-    };
-    if (!(await withinCap())) return { ...result, capReached: true };
-
-    let stepStarted = Date.now();
-    const stream = streamText({
-      model: this.resolver.resolve(model),
-      system: turn.system,
-      messages: turn.messages,
-      tools: turn.tools,
-      stopWhen: stepCountIs(CHAT_LIMITS.stepsPerTurn),
-      maxRetries: 1,
-      abortSignal: turn.signal,
-      prepareStep: async ({ stepNumber }) => {
-        // The first step was checked above; every later one costs too.
-        if (stepNumber > 0 && !(await withinCap())) throw new CapReachedError();
-        return undefined;
-      },
-    });
-
-    for await (const part of stream.fullStream) {
-      switch (part.type) {
-        case 'start-step':
-          stepStarted = Date.now();
-          break;
-        case 'text-delta':
-          if (result.text === '') turn.writer.write({ type: 'text-start', id: TEXT_PART });
-          result.text += part.text;
-          turn.writer.write({ type: 'text-delta', id: TEXT_PART, delta: part.text });
-          break;
-        case 'tool-call':
-          turn.writer.write({
-            type: 'data-reading',
-            data: { tool: part.toolName },
-            transient: true,
-          });
-          break;
-        case 'finish-step': {
-          result.steps++;
-          const tokens = {
-            inputTokens: part.usage.inputTokens ?? 0,
-            outputTokens: part.usage.outputTokens ?? 0,
-          };
-          await this.usage.record({
-            ...booked,
-            ...tokens,
-            outcome: 'success',
-            costMillicents: costMillicents(priceOf(model), tokens),
-            durationMs: Date.now() - stepStarted,
-          });
-          break;
-        }
-        case 'finish':
-          result.finishReason = part.finishReason;
-          break;
-        case 'error':
-        case 'abort':
-          result.error = part.type === 'error' ? part.error : new Error('aborted');
-          break;
-      }
-    }
-
-    if (result.text !== '') turn.writer.write({ type: 'text-end', id: TEXT_PART });
-
-    if (result.error !== undefined) {
-      if (isCapReached(result.error)) return { ...result, capReached: true };
-      await this.usage.record({
-        ...booked,
-        outcome: isTimeout(result.error) ? 'timeout' : 'error',
-        inputTokens: 0,
-        outputTokens: 0,
-        costMillicents: 0,
-        durationMs: Date.now() - stepStarted,
-        error: describe(result.error),
-      });
-    }
-    return result;
   }
 
   private async findOwn(org: OrgContext, access: EventAccess, conversationId: string) {
@@ -387,17 +254,3 @@ const ownerOf = (org: OrgContext, access: EventAccess): ConversationOwner => ({
   eventId: access.event.id,
   userId: org.userId,
 });
-
-/** The cap error may come wrapped by the SDK. */
-function isCapReached(error: unknown): boolean {
-  for (let cause = error; cause instanceof Error; cause = cause.cause) {
-    if (cause instanceof CapReachedError) return true;
-  }
-  return false;
-}
-
-const isTimeout = (error: unknown) =>
-  error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-
-const describe = (error: unknown) =>
-  (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 500);

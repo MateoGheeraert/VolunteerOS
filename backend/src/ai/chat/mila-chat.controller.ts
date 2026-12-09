@@ -84,12 +84,13 @@ export class MilaChatController {
     @Body({ schema: askMilaChatSchema }) body: AskMilaChatInput,
     @Res() res: Response,
   ): Promise<void> {
-    // Errors here (404, 409) go through Nest's filters as usual.
-    const turn = await this.chat.start(org, access, body);
+    // Listening before the turn is stored: an organizer who leaves meanwhile stops her too.
     const stopped = new AbortController();
     res.on('close', () => {
       if (!res.writableFinished) stopped.abort();
     });
+    // Errors here (404, 409) go through Nest's filters as usual.
+    const turn = await this.chat.start(org, access, body);
     await pipeUIMessageStreamToResponse({
       response: res,
       headers: { 'x-accel-buffering': 'no' },

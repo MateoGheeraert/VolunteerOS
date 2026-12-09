@@ -45,6 +45,7 @@ describe('eval sets', () => {
     ['rule_drafting', 'rule-text'],
     ['allocation', 'rule-notes'],
     ['budget_review', 'budget-review'],
+    ['mila_chat', 'mila-chat'],
   ] as const)('%s alone runs only its own prompt', async (feature, prompt) => {
     const { evals, prompts, calls } = harness(feature);
     await runEvalSets(evals);
@@ -52,13 +53,10 @@ describe('eval sets', () => {
     expect(calls()).toBeGreaterThan(0);
   });
 
-  /** Features without an eval set yet: the chat's evals come with card 146. */
-  const WITHOUT_EVALS: readonly AiFeature[] = ['mila_chat'];
-
   it('runs every feature without a filter', async () => {
     const { evals, prompts } = harness();
     await runEvalSets(evals);
-    expect(prompts()).toHaveLength(aiFeatureEnum.enumValues.length - WITHOUT_EVALS.length);
+    expect(prompts()).toHaveLength(aiFeatureEnum.enumValues.length);
   });
 });
 

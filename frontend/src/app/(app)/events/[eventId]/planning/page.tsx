@@ -13,10 +13,13 @@ import { getPlanning, listPlanningRules } from '@/server/planning/queries';
 
 export const metadata: Metadata = { title: 'Planning' };
 
-export default function EventPlanningPage({ params }: PageProps<'/events/[eventId]/planning'>) {
+export default function EventPlanningPage({
+  params,
+  searchParams,
+}: PageProps<'/events/[eventId]/planning'>) {
   return (
     <Suspense fallback={<Skeleton className="h-96 rounded-card bg-card" />}>
-      <EventPlanning params={params} />
+      <EventPlanning params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -26,8 +29,17 @@ export default function EventPlanningPage({ params }: PageProps<'/events/[eventI
  * admins and the event's managers change it (the backend enforces that, `canManage` only decides
  * which controls show). They also get Mila above the board (docs/info.md §7.7.1).
  */
-async function EventPlanning({ params }: Pick<PageProps<'/events/[eventId]/planning'>, 'params'>) {
+async function EventPlanning({
+  params,
+  searchParams,
+}: Pick<PageProps<'/events/[eventId]/planning'>, 'params' | 'searchParams'>) {
   const { eventId } = await params;
+  // `?team=` or `?shift=` opens it, e.g. from a source chip in Mila's chat.
+  const { team, shift } = await searchParams;
+  const initialOpen = {
+    team: typeof team === 'string' ? team : undefined,
+    shift: typeof shift === 'string' ? shift : undefined,
+  };
   const [event, planning, me, managers, t] = await Promise.all([
     getEvent(eventId),
     getPlanning(eventId),
@@ -44,13 +56,20 @@ async function EventPlanning({ params }: Pick<PageProps<'/events/[eventId]/plann
     <div className="flex flex-col gap-4">
       {readOnly && <FormError message={t('planning.readOnly')} />}
       {mila ? (
-        <PlanningWithMila event={event} planning={planning} state={mila} rules={rules} />
+        <PlanningWithMila
+          event={event}
+          planning={planning}
+          state={mila}
+          rules={rules}
+          initialOpen={initialOpen}
+        />
       ) : (
         <PlanningBoard
           event={event}
           planning={planning}
           canManage={canManage}
           readOnly={readOnly}
+          initialOpen={initialOpen}
         />
       )}
     </div>

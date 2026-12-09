@@ -627,7 +627,8 @@ async function seed(tx: Transaction) {
 
 /**
  * Mila's chat (docs/info.md §7.13): the owner asked her about last year's waste container and this
- * year's stall fees on the Kerstmarkt, and her answers cite the budget lines of both editions.
+ * year's stall fees on the Kerstmarkt, and her answers cite the budget lines of both editions. A
+ * last question needed more steps than a turn has, so its answer failed with `step_limit`.
  */
 async function insertMilaConversation(
   tx: Transaction,
@@ -654,7 +655,7 @@ async function insertMilaConversation(
       userId,
       title: 'Wat kostte de afvalcontainer vorig jaar?',
       createdAt: at(-2, 20),
-      updatedAt: at(-2, 20),
+      updatedAt: at(-1, 9),
     })
     .returning({ id: schema.milaConversation.id });
   const message = { conversationId: conversation!.id, organizationId };
@@ -691,6 +692,21 @@ async function insertMilaConversation(
       status: 'done',
       model: 'openai:gpt-5.4',
       createdAt: at(-2, 21),
+    },
+    {
+      ...message,
+      role: 'user',
+      content: 'Vergelijk alle taken van de laatste vijf edities met die van dit jaar.',
+      status: 'done',
+      createdAt: at(-1, 9),
+    },
+    {
+      ...message,
+      role: 'assistant',
+      content: '',
+      status: 'failed',
+      failureReason: 'step_limit',
+      createdAt: at(-1, 9),
     },
   ]);
 }

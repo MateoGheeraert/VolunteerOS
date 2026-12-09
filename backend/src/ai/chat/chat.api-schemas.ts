@@ -10,7 +10,7 @@ import {
   type MilaMessageRow,
 } from '../../db/schema/index.js';
 import { CHAT_LIMITS } from './chat-rules.js';
-import { chatSourceSchema } from './chat.types.js';
+import { chatSourceSchema, chatToolSchema } from './chat.types.js';
 
 /** API contracts of Mila's chat (docs/info.md §7.13), derived from its tables. */
 
@@ -55,7 +55,7 @@ export type AskMilaChatInput = z.infer<typeof askMilaChatSchema>;
 export const milaChatDataSchema = z
   .object({
     conversation: milaConversationSchema,
-    reading: z.object({ tool: z.string() }),
+    reading: z.object({ tool: chatToolSchema.meta({ id: 'MilaChatTool' }) }),
     answer: milaMessageSchema,
   })
   .meta({ id: 'MilaChatData' });

@@ -43,7 +43,9 @@ async function EventMila({
 
   return (
     <MilaChat
-      key={current?.id ?? 'new'}
+      // A new conversation, or her answer finished after the page asked again (MilaChat waits for
+      // one still being written), starts the chat afresh from what is stored.
+      key={`${current?.id ?? 'new'}:${current?.messages.at(-1)?.status ?? ''}`}
       eventId={eventId}
       eventName={event.name}
       conversations={conversations}

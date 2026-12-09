@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
-import type { Database, DbExecutor } from '../../db/database.js';
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import {
   activityLog,
   budgetEntry,
@@ -9,11 +9,13 @@ import {
   milaConversation,
   milaMessage,
   task,
+  type EventStatus,
   type MilaConversationRow,
   type MilaMessageRow,
   type NewMilaMessageRow,
 } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
+import { CHAT_LIMITS, staleBefore } from './chat-rules.js';
 
 /** Whose conversation: an organizer's own, on one event of their organization. */
 export interface ConversationOwner {
@@ -24,8 +26,14 @@ export interface ConversationOwner {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** How much of an event's history Mila reads at once. */
-const ACTIVITY_LIMIT = 50;
+/** One link of an edition chain, as Mila's tools and prompt see it. */
+export interface EditionRow {
+  id: string;
+  name: string;
+  startsAt: Date;
+  status: EventStatus;
+  previousEditionId: string | null;
+}
 
 /**
  * Mila's conversations and messages. Every read of a conversation is scoped to its organization,
@@ -88,8 +96,23 @@ export class MilaChatRepository {
       .where(inConversation(conversation));
   }
 
-  /** A conversation's messages, oldest first. Pass a conversation found as its owner. */
-  listMessages(conversation: MilaConversationRow): Promise<MilaMessageRow[]> {
+  /**
+   * A conversation's messages, oldest first. Pass a conversation found as its owner. An answer
+   * still `answering` long after any turn could have ended was left by a crash or a redeploy: it
+   * is stored as failed first, so it neither shows as empty nor holds its question back.
+   */
+  async listMessages(conversation: MilaConversationRow): Promise<MilaMessageRow[]> {
+    await this.db
+      .update(milaMessage)
+      .set({ status: 'failed', failureReason: 'failed' })
+      .where(
+        and(
+          eq(milaMessage.conversationId, conversation.id),
+          eq(milaMessage.organizationId, conversation.organizationId),
+          eq(milaMessage.status, 'answering'),
+          lt(milaMessage.createdAt, staleBefore(new Date())),
+        ),
+      );
     return this.db
       .select()
       .from(milaMessage)
@@ -125,9 +148,13 @@ export class MilaChatRepository {
    * Turns in the organization since `since`, deleted conversations included: her answers, as
    * each question gets one. Questions refused for the limit don't count, or asking again while
    * refused would keep the organization out longer than an hour.
+   *
+   * Pass the transaction that stores the turn: the count waits for the organization's other turns
+   * being stored, so questions sent at the same moment can't all slip under the limit.
    */
-  async countTurnsSince(organizationId: string, since: Date): Promise<number> {
-    const [row] = await this.db
+  async countTurnsSince(tx: Transaction, organizationId: string, since: Date): Promise<number> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`mila_chat:${organizationId}`}))`);
+    const [row] = await tx
       .select({ turns: count() })
       .from(milaMessage)
       .where(
@@ -141,25 +168,44 @@ export class MilaChatRepository {
     return row?.turns ?? 0;
   }
 
-  /** The organization's live events, as links of their edition chains. */
-  listEditions(organizationId: string) {
-    return this.db
-      .select({
-        id: event.id,
-        name: event.name,
-        startsAt: event.startsAt,
-        status: event.status,
-        previousEditionId: event.previousEditionId,
-      })
-      .from(event)
-      .where(and(eq(event.organizationId, organizationId), notDeleted(event)));
+  /**
+   * The event and the previous editions it links back to, in one query: only the organization's
+   * live events, so the chain stops at a deleted one or one of another organization. `union`
+   * (not `union all`) stops a chain whose links go round. The order is up to `editionChain`.
+   */
+  async listEditionChain(organizationId: string, eventId: string): Promise<EditionRow[]> {
+    const live = and(eq(event.organizationId, organizationId), notDeleted(event));
+    const { rows } = await this.db.execute<{
+      id: string;
+      name: string;
+      starts_at: Date;
+      status: EditionRow['status'];
+      previous_edition_id: string | null;
+    }>(sql`
+      with recursive chain as (
+        select ${event.id}, ${event.name}, ${event.startsAt}, ${event.status}, ${event.previousEditionId}
+        from ${event} where ${event.id} = ${eventId} and ${live}
+        union
+        select ${event.id}, ${event.name}, ${event.startsAt}, ${event.status}, ${event.previousEditionId}
+        from ${event} join chain on ${event.id} = chain.previous_edition_id
+        where ${live}
+      )
+      select * from chain`);
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      startsAt: new Date(row.starts_at),
+      status: row.status,
+      previousEditionId: row.previous_edition_id,
+    }));
   }
 
   /**
    * An event's latest activity, newest first, without the changed values. With the titles of the
-   * tasks and budget lines it is about, so Mila can say which one.
+   * tasks and budget lines it is about, so Mila can say which one; of the tasks only those in
+   * `visibleTasks` when given (what `TasksService.list` shows someone who doesn't manage the event).
    */
-  async listActivity(organizationId: string, eventId: string) {
+  async listActivity(organizationId: string, eventId: string, visibleTasks?: ReadonlySet<string>) {
     const entries = await this.db
       .select({
         id: activityLog.id,
@@ -179,7 +225,7 @@ export class MilaChatRepository {
         ),
       )
       .orderBy(desc(activityLog.createdAt))
-      .limit(ACTIVITY_LIMIT);
+      .limit(CHAT_LIMITS.activityEntries);
     // `entity_id` is text: user ids are no uuids, and would fail against the uuid columns.
     const ids = [...new Set(entries.map((entry) => entry.entityId))].filter((id) => UUID.test(id));
     const titles = new Map<string, string>();
@@ -201,7 +247,8 @@ export class MilaChatRepository {
             ),
           ),
       ]);
-      for (const row of [...tasks, ...lines]) titles.set(row.id, row.title);
+      const shown = visibleTasks ? tasks.filter((row) => visibleTasks.has(row.id)) : tasks;
+      for (const row of [...shown, ...lines]) titles.set(row.id, row.title);
     }
     return { entries, titles };
   }

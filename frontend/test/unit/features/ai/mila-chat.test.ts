@@ -20,9 +20,9 @@ const source = (ref: string, type: MilaChatSource['type'], id = 'abc'): MilaChat
 describe('a source links to its item', () => {
   it.each([
     [source('E1', 'event', EVENT), `/events/${EVENT}`],
-    [source('T1', 'task'), `/events/${EVENT}/tasks`],
-    [source('G1', 'team'), `/events/${EVENT}/planning`],
-    [source('S1', 'shift'), `/events/${EVENT}/planning`],
+    [source('T1', 'task', 't-1'), `/events/${EVENT}/tasks?task=t-1`],
+    [source('G1', 'team', 'g-1'), `/events/${EVENT}/planning?team=g-1`],
+    [source('S1', 'shift', 's-1'), `/events/${EVENT}/planning?shift=s-1`],
     [source('B1', 'budget_entry', 'b-1'), `/events/${EVENT}/budget?entry=b-1`],
     [source('L1', 'supplier', 'l-1'), '/suppliers/l-1'],
     [source('F1', 'upload'), `/events/${EVENT}/files`],
@@ -43,7 +43,7 @@ describe("Mila's answer, with her sources as links the chat shows as chips", () 
 
   it('reads several refs in one marker, and drops the ones it has no source for', () => {
     expect(answerMarkdown('Zie [B1, X9, T3]', sources)).toBe(
-      `Zie [Label B1](/events/${EVENT}/budget?entry=b-1) [Label T3](/events/${EVENT}/tasks)`,
+      `Zie [Label B1](/events/${EVENT}/budget?entry=b-1) [Label T3](/events/${EVENT}/tasks?task=abc)`,
     );
   });
 

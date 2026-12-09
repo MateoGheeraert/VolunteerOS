@@ -64,22 +64,40 @@ type Pane = { kind: 'task'; taskId: string } | { kind: 'create' } | null;
 export function TasksView({
   tasks,
   mila = null,
+  initialOpenId,
   ...context
-}: TasksContextValue & { tasks: ShownTask[]; mila?: AiEventState | null }) {
+}: TasksContextValue & {
+  tasks: ShownTask[];
+  mila?: AiEventState | null;
+  /** A task to open on load (`?task=`, e.g. from a source chip in Mila's chat). */
+  initialOpenId?: string | undefined;
+}) {
   return (
     <TasksProvider value={context}>
-      <Tasks tasks={tasks} mila={mila} />
+      <Tasks tasks={tasks} mila={mila} initialOpenId={initialOpenId} />
     </TasksProvider>
   );
 }
 
-function Tasks({ tasks, mila }: { tasks: ShownTask[]; mila: AiEventState | null }) {
+function Tasks({
+  tasks,
+  mila,
+  initialOpenId,
+}: {
+  tasks: ShownTask[];
+  mila: AiEventState | null;
+  initialOpenId: string | undefined;
+}) {
   const t = useTranslations();
   const router = useRouter();
   const { userId, canManage, readOnly, mode, event, labels } = useTasksContext();
   const [view, setView] = useState<View>('board');
   const [filters, setFilters] = useState<TaskFilters>(NO_FILTERS);
-  const [pane, setPane] = useState<Pane>(null);
+  const [pane, setPane] = useState<Pane>(() =>
+    initialOpenId && tasks.some((task) => task.id === initialOpenId)
+      ? { kind: 'task', taskId: initialOpenId }
+      : null,
+  );
   const [labelsOpen, setLabelsOpen] = useState(false);
 
   // A dropped card moves at once; the server's answer replaces it (or puts it back on failure).

@@ -7,10 +7,14 @@ import { useAction } from 'next-safe-action/hooks';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import type { Components, ExtraProps } from 'streamdown';
-import type { MilaConversation, MilaConversationDetail } from '@/api/generated/types.gen';
+import type {
+  MilaChatTool,
+  MilaConversation,
+  MilaConversationDetail,
+} from '@/api/generated/types.gen';
 import {
   Conversation,
   ConversationContent,
@@ -54,20 +58,8 @@ import {
 
 const STARTERS = ['missing', 'budget', 'lastYear'] as const;
 
-const READ_TOOLS = [
-  'list_editions',
-  'get_event',
-  'get_tasks',
-  'get_planning',
-  'get_budget',
-  'get_suppliers',
-  'get_promotion',
-  'get_files',
-  'get_activity',
-] as const;
-type ReadTool = (typeof READ_TOOLS)[number];
-const isReadTool = (tool: string): tool is ReadTool =>
-  (READ_TOOLS as readonly string[]).includes(tool);
+/** How often the page asks again for an answer the backend is still writing. */
+const WAIT_MS = 3000;
 
 /** One column for the conversation and the input, so it reads well on any screen. */
 const COLUMN = 'mx-auto w-full max-w-3xl';
@@ -94,7 +86,7 @@ export function MilaChat({
   const router = useRouter();
   const base = `/events/${eventId}/mila`;
   const [conversationId, setConversationId] = useState(current?.id ?? null);
-  const [reading, setReading] = useState<string | null>(null);
+  const [reading, setReading] = useState<MilaChatTool | null>(null);
   const [confirmDialog, confirm] = useConfirm();
   // Where the answer being written belongs, for when it's done.
   const answering = useRef<string | null>(null);
@@ -127,12 +119,26 @@ export function MilaChat({
   });
 
   const busy = status === 'submitted' || status === 'streaming';
+  // `busy` comes with the next render: two quick submits would both get through without this.
+  const sending = useRef(false);
   const ask = (question: string) => {
     const text = question.trim();
-    if (!text || busy) return;
+    if (!text || busy || sending.current) return;
+    sending.current = true;
     startedNew.current = conversationId === null;
-    void sendMessage({ text }, { body: conversationId ? { conversationId } : {} });
+    void sendMessage({ text }, { body: conversationId ? { conversationId } : {} }).finally(() => {
+      sending.current = false;
+    });
   };
+
+  // An answer stored as still being written (she was stopped, and the page came back before the
+  // backend saved it): ask again until it is done; the page then starts the chat afresh.
+  const waiting = !busy && current?.messages.at(-1)?.status === 'answering';
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => router.refresh(), WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, router]);
 
   const remove = useAction(deleteMilaConversation.bind(null, eventId, conversationId ?? ''), {
     onSuccess: () => router.replace(base),
@@ -311,10 +317,17 @@ function Answer({
 }: {
   message: MilaUIMessage;
   live: boolean;
-  reading: string | null;
+  reading: MilaChatTool | null;
 }) {
   const saved = message.parts.find((part) => part.type === 'data-answer')?.data;
 
+  if (saved?.status === 'answering') {
+    return (
+      <MilaLine>
+        <Reading tool={null} />
+      </MilaLine>
+    );
+  }
   if (saved?.status === 'failed') {
     return (
       <MilaLine>
@@ -367,13 +380,11 @@ function MilaLine({ children }: { children: ReactNode }) {
 }
 
 /** "Mila leest de begroting…" while she uses a tool, "Mila denkt na…" otherwise. */
-function Reading({ tool }: { tool: string | null }) {
+function Reading({ tool }: { tool: MilaChatTool | null }) {
   const t = useTranslations('mila.chat');
   return (
     <MilaThinking>
-      {tool
-        ? t(`reading.${isReadTool(tool) ? tool : 'other'}`, { name: MILA_NAME })
-        : t('thinking', { name: MILA_NAME })}
+      {tool ? t(`reading.${tool}`, { name: MILA_NAME }) : t('thinking', { name: MILA_NAME })}
     </MilaThinking>
   );
 }

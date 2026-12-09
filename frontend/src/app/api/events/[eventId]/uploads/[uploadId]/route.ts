@@ -1,7 +1,6 @@
 import { ApiError } from '@/server/api-errors';
+import { isUuid } from '@/server/stream';
 import { getDownloadUrl } from '@/server/uploads/queries';
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * Opens a file: asks Nest for a short-lived signed link (Nest checks the caller may see the file)
@@ -13,7 +12,7 @@ export async function GET(
   { params }: RouteContext<'/api/events/[eventId]/uploads/[uploadId]'>,
 ) {
   const { eventId, uploadId } = await params;
-  if (!UUID.test(eventId) || !UUID.test(uploadId)) return new Response(null, { status: 404 });
+  if (!isUuid(eventId) || !isUuid(uploadId)) return new Response(null, { status: 404 });
   try {
     const url = await getDownloadUrl(eventId, uploadId);
     return new Response(null, {

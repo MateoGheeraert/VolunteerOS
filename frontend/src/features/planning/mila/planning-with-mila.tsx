@@ -6,7 +6,11 @@ import { MILA_PROPOSAL_ATTRIBUTE } from '@/components/mila';
 import { useMarkSuggestionsSeen } from '@/features/ai/use-mark-suggestions-seen';
 import { useAiLive } from '@/features/ai/use-ai-live';
 import { useScrollToMilaProposal } from '@/features/ai/use-scroll-to-mila-proposal';
-import { PlanningBoard, type BoardMilaSlots } from '@/features/planning/planning-board';
+import {
+  PlanningBoard,
+  type BoardMilaSlots,
+  type PlanningOpen,
+} from '@/features/planning/planning-board';
 import { shiftDay } from '@/features/planning/planning-rules';
 import { AllocationBanner, useProposal } from './allocation';
 import {
@@ -32,11 +36,13 @@ export function PlanningWithMila({
   planning,
   state,
   rules,
+  initialOpen,
 }: {
   event: Event;
   planning: Planning;
   state: AiEventState;
   rules: PlanningRule[];
+  initialOpen?: PlanningOpen;
 }) {
   useAiLive(event.id);
   const { teams, changes, noteRules, allocation, onBoard } = planningProposals(state.suggestions);
@@ -117,6 +123,7 @@ export function PlanningWithMila({
         planning={planning}
         canManage
         readOnly={false}
+        initialOpen={initialOpen}
         proposal={proposal}
         mila={slots}
       />
