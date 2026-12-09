@@ -1,6 +1,5 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 /** The last answer per event for this page load: the tab shouldn't blink on every section change. */
@@ -8,12 +7,12 @@ const known = new Map<string, boolean>();
 
 /**
  * Whether Mila shows on an event (`milaShows`), for the sidebar, which only knows the event from
- * the path. False until the first answer is in, and outside an event. Asked again on every
- * navigation (an event may have been archived meanwhile), showing the last answer until then; a
- * failed request keeps that answer.
+ * the path. False until the first answer is in, and outside an event. Asked again whenever
+ * `pathname` changes (an event may have been archived meanwhile), showing the last answer until
+ * then; a failed request keeps that answer. The caller passes the path it already read: reading
+ * it here would need a Suspense boundary around every caller.
  */
-export function useMilaShows(eventId: string | null): boolean {
-  const pathname = usePathname();
+export function useMilaShows(eventId: string | null, pathname: string | null): boolean {
   const [answers, setAnswers] = useState<ReadonlyMap<string, boolean>>(known);
 
   useEffect(() => {

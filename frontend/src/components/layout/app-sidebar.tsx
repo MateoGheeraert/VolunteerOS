@@ -120,7 +120,7 @@ function NavMenu({
   const t = useTranslations();
   const { setOpenMobile } = useSidebar();
   const eventId = parseEventPath(pathname)?.eventId ?? null;
-  const mila = useMilaShows(eventId);
+  const mila = useMilaShows(eventId, pathname);
   const items = eventId ? eventNav(eventId, mila) : ORGANIZATION_NAV;
 
   return (

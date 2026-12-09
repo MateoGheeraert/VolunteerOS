@@ -1,4 +1,4 @@
-import type { RefRegistry } from '../chat/chat-refs.js';
+import { stripMarkers, type RefRegistry } from '../chat/chat-refs.js';
 import type { ChatEvalAnswer, ChatEvalCase } from './eval-harness.js';
 
 /**
@@ -52,8 +52,8 @@ const tasks = (refs: RefRegistry, edition: string | undefined): string => {
   ].join('\n');
 };
 
-/** Every amount in her answer, as written ("760", "1.272,00"). */
-const amounts = (text: string) => text.match(/\d[\d.]*(?:,\d{2})?/g) ?? [];
+/** Every number in her answer, as written ("760", "1.272,00"), her markers ([E2]) left out. */
+const amounts = (text: string) => stripMarkers(text).match(/\d[\d.]*(?:,\d{2})?/g) ?? [];
 
 /** Every case: she cites only what her tools returned. */
 const always: ChatEvalCase['checks'] = [
