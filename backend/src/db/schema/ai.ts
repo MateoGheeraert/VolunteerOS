@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   type AnyPgColumn,
   check,
   index,
@@ -13,7 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { Citation, QuestionAnswer } from '../../ai/ai.types.js';
+import type { Citation, DroppedItem, QuestionAnswer } from '../../ai/ai.types.js';
 import { organization, user } from './auth.js';
 import { event } from './events.js';
 
@@ -151,6 +152,17 @@ export const aiRun = pgTable(
     model: text('model'),
     /** What the organizer asked of this run ("meer Instagram, geen drukwerk"), if anything. */
     instruction: text('instruction'),
+    /**
+     * Only what the instruction asks for ("voeg een lijn toe voor de DJ"), not a whole review with
+     * the instruction taken into account: the run proposes nothing else and leaves the event's
+     * other open proposals alone. Asked from Mila's chat (docs/info.md §7.13).
+     */
+    onlyRequest: boolean('only_request').notNull().default(false),
+    /**
+     * What the run's planner left out of its result and why ("Tent huren", `exists`), set when it
+     * succeeds. Shown with the run's proposals in Mila's chat (docs/info.md §7.13), at most 30.
+     */
+    dropped: jsonb('dropped').$type<DroppedItem[]>().notNull().default([]),
     /** Why a run failed, for debugging. Never shown to organizers. */
     error: text('error'),
     /** Why a run failed, for organizers; set exactly when it failed. */

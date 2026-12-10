@@ -79,19 +79,39 @@ describe("Mila's budget lines", () => {
     expect(budgetEntryFormSchema.safeParse(values).success).toBe(false);
   });
 
-  it('can be added as proposed only with an estimate', () => {
+  it('can be added as proposed only with an amount', () => {
     expect(budgetLineAsIsItem(suggestion(), [{ id: BAR }])).toEqual({
       suggestionId: 'b5b1c1d0-0000-4000-8000-000000000001',
       entry: {
         type: 'expense',
         title: 'Glühwein en drank',
         estimatedCents: 87_000,
+        actualCents: null,
         labelIds: [BAR],
         supplierId: SUPPLIER,
         taskId: TASK,
       },
     });
     expect(budgetLineAsIsItem(suggestion({ estimate: null }), [])).toBeNull();
+  });
+
+  it('carry the amounts the organizer wrote, the actual one too', () => {
+    const written = suggestion({
+      origin: 'request',
+      estimate: { basis: 'request', cents: 850_000 },
+      actualCents: 930_000,
+    });
+    expect(budgetLineAsIsItem(written, [])?.entry).toMatchObject({
+      estimatedCents: 850_000,
+      actualCents: 930_000,
+    });
+    expect(budgetLineToForm(written, [])).toMatchObject({ estimated: '8500', actual: '9300' });
+    // Only an actual amount: still added as proposed.
+    const onlyActual = suggestion({ origin: 'request', estimate: null, actualCents: 930_000 });
+    expect(budgetLineAsIsItem(onlyActual, [])?.entry).toMatchObject({
+      estimatedCents: null,
+      actualCents: 930_000,
+    });
   });
 
   it('leaves out a supplier archived or a task deleted since the review', () => {

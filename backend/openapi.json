@@ -2585,6 +2585,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskMila"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "",
@@ -6822,6 +6832,24 @@
               }
             ]
           },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": ["title", "reason"],
+              "additionalProperties": false
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -6840,6 +6868,7 @@
           "trigger",
           "status",
           "failureReason",
+          "dropped",
           "createdAt",
           "finishedAt"
         ],
@@ -7592,6 +7621,15 @@
             "type": "string",
             "format": "date",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "labelIds": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           }
         },
         "required": ["title", "description", "priority", "dueDate"],
@@ -7739,6 +7777,22 @@
                     },
                     "required": ["basis", "cents", "checklistKey", "minCents", "maxCents"],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "basis": {
+                        "type": "string",
+                        "enum": ["request"]
+                      },
+                      "cents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["basis", "cents"],
+                    "additionalProperties": false
                   }
                 ]
               },
@@ -7798,6 +7852,20 @@
                 },
                 "required": ["id", "title"],
                 "additionalProperties": false
+              },
+              {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            ]
+          },
+          "actualCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               {
                 "type": "string",
@@ -8179,6 +8247,11 @@
             },
             "required": ["startsAt", "endsAt"],
             "additionalProperties": false
+          },
+          "meetingPoint": {
+            "nullable": true,
+            "type": "string",
+            "maxLength": 200
           }
         },
         "required": [
@@ -8559,6 +8632,15 @@
         "required": ["monthToDateCents", "capCents"],
         "additionalProperties": false
       },
+      "AskMila": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
       "AcceptTaskSuggestions": {
         "type": "object",
         "properties": {
@@ -8670,15 +8752,6 @@
           }
         },
         "required": ["tasks"]
-      },
-      "AskMila": {
-        "type": "object",
-        "properties": {
-          "instruction": {
-            "type": "string",
-            "maxLength": 500
-          }
-        }
       },
       "AcceptBudgetLines": {
         "type": "object",
@@ -9761,9 +9834,24 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilaProposalBlock"
+            }
           }
         },
-        "required": ["id", "role", "content", "sources", "status", "failureReason", "createdAt"],
+        "required": [
+          "id",
+          "role",
+          "content",
+          "sources",
+          "status",
+          "failureReason",
+          "createdAt",
+          "proposals"
+        ],
         "additionalProperties": false
       },
       "MilaChatSource": {
@@ -9796,6 +9884,22 @@
           }
         },
         "required": ["ref", "type", "id", "eventId", "label"],
+        "additionalProperties": false
+      },
+      "MilaProposalBlock": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/AiRun"
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiSuggestion"
+            }
+          }
+        },
+        "required": ["run", "proposals"],
         "additionalProperties": false
       },
       "AskMilaChat": {
@@ -9848,7 +9952,11 @@
           "get_suppliers",
           "get_promotion",
           "get_files",
-          "get_activity"
+          "get_activity",
+          "propose_tasks",
+          "propose_teams_and_shifts",
+          "review_budget",
+          "propose_promotion"
         ]
       },
       "PromotionState": {
@@ -10153,6 +10261,24 @@
               }
             ]
           },
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": ["title", "reason"],
+              "additionalProperties": false
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -10175,6 +10301,7 @@
           "trigger",
           "status",
           "failureReason",
+          "dropped",
           "createdAt",
           "finishedAt",
           "instruction"

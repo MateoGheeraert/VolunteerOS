@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Citation } from '../ai.types.js';
 import {
   MAX_OPEN_TASKS,
+  namedDueDate,
   planTaskSuggestions,
   staleSuggestionKeys,
   type PlanState,
@@ -37,6 +38,8 @@ const task = (overrides: Partial<TaskSuggestionOutput['tasks'][number]> = {}) =>
   description: 'Bij dezelfde verhuurder als vorig jaar',
   priority: 'high' as const,
   daysBeforeEvent: 21,
+  dueDate: null,
+  labels: [],
   reason: 'Vorig jaar was er een tent nodig.',
   cites: ['P1'],
   ...overrides,
@@ -69,6 +72,7 @@ describe('planTaskSuggestions: tasks', () => {
           description: 'Bij dezelfde verhuurder als vorig jaar',
           priority: 'high',
           dueDate: '2026-11-21',
+          labelIds: [],
         },
         citations: [{ type: 'task', id: 'task-old-1', label: 'Tent huren' }],
       },
@@ -385,5 +389,40 @@ describe('planTaskSuggestions: limits', () => {
     expect(taskRow!.title).toHaveLength(200);
     expect((taskRow!.payload as { description: string }).description).toHaveLength(2000);
     expect((questionRow!.payload as { options: string[] }).options).toEqual(['ok']);
+  });
+});
+
+describe('what the organizer named for a task', () => {
+  const withRequest = new Map([
+    ...refs,
+    ['R', { type: 'request', id: 'event-1', label: 'tent tegen morgen' }] as const,
+  ]);
+
+  it('takes the due date they named, over the days before the event', () => {
+    const plan = planTaskSuggestions(
+      output({ tasks: [task({ cites: ['R'], dueDate: '2026-11-20', daysBeforeEvent: 21 })] }),
+      withRequest,
+      state(),
+    );
+    expect(plan.suggestions[0]!.payload).toMatchObject({ dueDate: '2026-11-20' });
+  });
+
+  it('only on a task citing them, a real day, not in the past', () => {
+    expect(namedDueDate({ cites: ['P1'], dueDate: '2026-11-20' }, '2026-11-19')).toBeNull();
+    expect(namedDueDate({ cites: ['[R]'], dueDate: '2026-11-20' }, '2026-11-19')).toBe(
+      '2026-11-20',
+    );
+    expect(namedDueDate({ cites: ['R'], dueDate: '2026-02-30' }, '2026-01-01')).toBeNull();
+    expect(namedDueDate({ cites: ['R'], dueDate: 'morgen' }, '2026-11-19')).toBeNull();
+    expect(namedDueDate({ cites: ['R'], dueDate: '2026-11-18' }, '2026-11-19')).toBeNull();
+  });
+
+  it('puts on the labels the event has, by name', () => {
+    const plan = planTaskSuggestions(
+      output({ tasks: [task({ labels: ['opbouw ', 'Verzonnen', 'Opbouw'] })] }),
+      refs,
+      state({ labelIdsByName: new Map([['opbouw', 'label-opbouw']]) }),
+    );
+    expect(plan.suggestions[0]!.payload).toMatchObject({ labelIds: ['label-opbouw'] });
   });
 });

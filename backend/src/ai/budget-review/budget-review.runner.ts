@@ -16,7 +16,8 @@ import {
   budgetReviewOutputSchema,
   type BudgetReviewOutput,
 } from './budget-review.output-schema.js';
-import { planBudgetReview } from './budget-review.plan.js';
+import { labelIdsByName, listEventLabels } from '../shared/event-labels.js';
+import { onlyAsked, planBudgetReview } from './budget-review.plan.js';
 import { budgetReviewPrompt } from './budget-review.prompt.js';
 
 /**
@@ -32,11 +33,12 @@ export class BudgetReviewRunner implements FeatureRunner<BudgetReviewContext, Bu
   ) {}
 
   async load({ run, event, previousEdition, today }: RunContext): Promise<BudgetReviewContext> {
-    const [currentLines, previousLines, tasks, earlier] = await Promise.all([
+    const [currentLines, previousLines, tasks, earlier, labels] = await Promise.all([
       this.listLines(event.id),
       previousEdition ? this.listLines(previousEdition.id) : Promise.resolve([]),
       this.listTasks(event.id),
       this.suggestions.listForEvent(event.id, ['budget_line']),
+      listEventLabels(this.db, event.id),
     ]);
     return buildBudgetReviewContext({
       language: OUTPUT_LANGUAGE,
@@ -59,6 +61,7 @@ export class BudgetReviewRunner implements FeatureRunner<BudgetReviewContext, Bu
         .filter((row) => row.status === 'accepted' || row.status === 'rejected')
         .map((row) => ({ title: row.title, status: row.status })),
       instruction: run.instruction,
+      labels: labels.map((row) => row.name),
     });
   }
 
@@ -68,7 +71,7 @@ export class BudgetReviewRunner implements FeatureRunner<BudgetReviewContext, Bu
     { run }: RunContext,
   ): Promise<BudgetReviewOutput> {
     return ask({
-      ...budgetReviewPrompt(Boolean(run.instruction)),
+      ...budgetReviewPrompt(Boolean(run.instruction), run.onlyRequest),
       schema: budgetReviewOutputSchema,
       prompt,
     });
@@ -76,32 +79,38 @@ export class BudgetReviewRunner implements FeatureRunner<BudgetReviewContext, Bu
 
   async persist(
     tx: Transaction,
-    { event, previousEdition, owner }: RunContext,
+    { run, event, previousEdition, owner }: RunContext,
     { refs, records, insight }: BudgetReviewContext,
     output: BudgetReviewOutput,
   ) {
     const lines = await this.listLines(event.id, tx);
-    const labels = await tx
-      .select({ id: label.id, name: label.name })
-      .from(label)
-      .where(and(eq(label.eventId, event.id), notDeleted(label)));
-    const plan = planBudgetReview(output, refs, records, insight, {
-      existingTitles: lines.map((line) => line.title),
-      labelIdsByName: new Map(labels.map((row) => [row.name.toLowerCase(), row.id])),
-      previousEditionName: previousEdition?.name ?? null,
-      previousAttendance: previousEdition?.actualAttendance ?? null,
-      expectedAttendance: event.expectedAttendance,
-    });
+    const labels = await listEventLabels(tx, event.id);
+    const plan = planBudgetReview(
+      run.onlyRequest ? onlyAsked(output) : output,
+      refs,
+      records,
+      insight,
+      {
+        existingTitles: lines.map((line) => line.title),
+        request: run.instruction,
+        labelIdsByName: labelIdsByName(labels),
+        previousEditionName: previousEdition?.name ?? null,
+        previousAttendance: previousEdition?.actualAttendance ?? null,
+        expectedAttendance: event.expectedAttendance,
+      },
+    );
 
-    await this.suggestions.dismissPending(tx, event.id, ['budget_line', 'budget_insight']);
-    const save = (
-      rows: ((typeof plan.lines)[number] | typeof plan.insight)[],
-      reopenRejected: boolean,
-    ) =>
+    // Only what was asked: the review's other open lines and its insight stay as they are.
+    if (!run.onlyRequest) {
+      await this.suggestions.dismissPending(tx, event.id, ['budget_line', 'budget_insight']);
+    }
+    // `asked`: the rows answer what the organizer asks now, so they replace a rejected or still
+    // open one with the same title.
+    const save = (rows: ((typeof plan.lines)[number] | typeof plan.insight)[], asked: boolean) =>
       this.suggestions.upsert(
         tx,
         rows.map((row) => ({ ...row, ...owner })),
-        { reopenRejected },
+        { reopenRejected: asked, refreshPending: asked },
       );
     // Only the lines the organizer asked for in so many words come back when rejected before;
     // the rest of the review keeps respecting "Niet nodig".
@@ -113,7 +122,7 @@ export class BudgetReviewRunner implements FeatureRunner<BudgetReviewContext, Bu
     );
     await save(plan.lines.filter(isAsked), true);
     // An insight put away ("Verbergen") comes back with the next review.
-    await save([plan.insight], true);
+    if (!run.onlyRequest) await save([plan.insight], true);
     return plan.dropped;
   }
 

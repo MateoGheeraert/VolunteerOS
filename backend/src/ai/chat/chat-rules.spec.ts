@@ -47,6 +47,7 @@ describe('editionChain', () => {
 
 describe('historyForModel', () => {
   const message = (n: number, role: 'user' | 'assistant', status = 'done' as const) => ({
+    id: `m${n}`,
     role,
     content: `${role} ${n} [T1]`,
     status,
@@ -65,11 +66,11 @@ describe('historyForModel', () => {
   it('leaves out questions she could not answer, with their failed answers', () => {
     const history = historyForModel([
       message(1, 'user'),
-      { role: 'assistant', content: '', status: 'failed' },
+      { id: 'f1', role: 'assistant', content: '', status: 'failed' },
       message(2, 'user'),
       message(3, 'assistant'),
       message(4, 'user'),
-      { role: 'assistant', content: '', status: 'answering' },
+      { id: 'a5', role: 'assistant', content: '', status: 'answering' },
     ]);
     expect(history).toEqual([
       { role: 'user', content: 'user 2' },
@@ -83,12 +84,32 @@ describe('historyForModel', () => {
     const messages = [
       ...Array.from({ length: 22 }, (_, n) => message(n, n % 2 === 0 ? 'user' : 'assistant')),
       message(22, 'user'),
-      { role: 'assistant' as const, content: '', status: 'answering' as const },
+      { id: 'a23', role: 'assistant' as const, content: '', status: 'answering' as const },
     ];
     const history = historyForModel(messages);
     expect(history[0]?.role).toBe('user');
     expect(history).toHaveLength(CHAT_LIMITS.historyMessages - 1);
     expect(history.at(-1)).toEqual({ role: 'user', content: 'user 22' });
+  });
+
+  it('follows an answer with a line per proposal block it started', () => {
+    const history = historyForModel(
+      [message(1, 'user'), message(2, 'assistant')],
+      new Map([
+        [
+          'm2',
+          [
+            '(Voorstellen voor taken: 2: 1 aanvaard, 1 open)',
+            '(Voorstellen voor de begroting: nog bezig)',
+          ],
+        ],
+      ]),
+    );
+    expect(history.at(-1)).toEqual({
+      role: 'assistant',
+      content:
+        'assistant 2\n\n(Voorstellen voor taken: 2: 1 aanvaard, 1 open)\n\n(Voorstellen voor de begroting: nog bezig)',
+    });
   });
 });
 

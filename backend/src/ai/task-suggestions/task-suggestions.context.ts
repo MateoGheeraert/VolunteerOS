@@ -1,9 +1,12 @@
 import { daysBetween } from '../../common/brussels-time.js';
+import { labelsLine } from '../shared/event-labels.js';
 import { AI_EVENT_FIELDS, type Citation } from '../ai.types.js';
 
 /** Everything a task-suggestion run may tell the model. Dates are Brussels calendar days. */
 export interface TaskSuggestionContextInput {
   language: string;
+  /** The names of this event's labels, for the tasks she proposes. */
+  labels?: string[];
   today: string;
   event: {
     id: string;
@@ -40,6 +43,8 @@ export interface TaskSuggestionContextInput {
   answeredQuestions: { question: string; answer: string }[];
   /** Earlier suggestions for this event, so the model doesn't repeat them. */
   earlierSuggestions: { title: string; status: string }[];
+  /** What the organizer asked of this run ("taken voor de catering"), if anything. */
+  instruction?: string | null;
 }
 
 export interface TaskSuggestionContext {
@@ -71,7 +76,8 @@ export function buildTaskSuggestionContext(
   if (event.expectedAttendance !== null)
     lines.push(`expected attendance: ${event.expectedAttendance}`);
   const empty = AI_EVENT_FIELDS.filter((field) => event[field] === null || event[field] === '');
-  lines.push(`empty fields: ${empty.length > 0 ? empty.join(', ') : 'none'}`, '');
+  lines.push(`empty fields: ${empty.length > 0 ? empty.join(', ') : 'none'}`);
+  lines.push(labelsLine(input.labels ?? []), '');
 
   if (previousEdition) {
     refs.set('P', { type: 'event', id: previousEdition.id, label: previousEdition.name });
@@ -143,6 +149,12 @@ export function buildTaskSuggestionContext(
     for (const suggestion of input.earlierSuggestions) {
       lines.push(`- ${suggestion.title} (${suggestion.status})`);
     }
+    lines.push('');
+  }
+
+  if (input.instruction) {
+    refs.set('R', { type: 'request', id: event.id, label: input.instruction.slice(0, 80) });
+    lines.push(`[R] The organizer asks: "${input.instruction}"`);
   }
 
   return { prompt: lines.join('\n').trim(), refs };

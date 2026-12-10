@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountsIn } from './document-amounts.js';
+import { amountsIn } from '../shared/amounts.js';
 import { dayInText, moveDay, resolveDay, resolveEarlierEvent } from './document-dates.js';
 import {
   buildDocumentReviewContext,

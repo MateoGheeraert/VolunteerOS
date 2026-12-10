@@ -51,6 +51,7 @@ export function toRunDto(run: AiRunRow): AiRunDto {
     trigger: run.trigger,
     status: run.status,
     failureReason: run.failureReason,
+    dropped: run.dropped,
     createdAt: run.createdAt.toISOString(),
     finishedAt: run.finishedAt?.toISOString() ?? null,
   };
@@ -64,6 +65,8 @@ export interface RunRequest {
   requestedByUserId: string | null;
   /** What the organizer asked of the run, for features that take an instruction. */
   instruction?: string | null;
+  /** Only what the instruction asks for; see `aiRun.onlyRequest`. */
+  onlyRequest?: boolean;
 }
 
 /**
@@ -95,6 +98,8 @@ export class AiRunsService {
     feature: QueuedFeature,
     /** What she should take into account, for features that take an instruction. */
     instruction?: string,
+    /** Propose only what the instruction asks for (Mila's chat); needs an instruction. */
+    onlyRequest = false,
   ): Promise<AiRunDto> {
     assertWritable(access.event);
     const run = await this.enqueue({
@@ -104,6 +109,9 @@ export class AiRunsService {
       trigger: 'on_demand',
       requestedByUserId: org.userId,
       instruction: instruction || null,
+      // Task suggestions already keep to a request: the flag would only make two runs for the same
+      // words refuse each other as busy.
+      onlyRequest: Boolean(instruction) && onlyRequest && feature !== 'task_suggestions',
     });
     if (!run) throw unavailable();
     return toRunDto(run);
@@ -175,7 +183,11 @@ export class AiRunsService {
     const [run] = await tx.insert(aiRun).values(request).onConflictDoNothing().returning();
     if (!run) {
       const [unfinished] = await tx.select().from(aiRun).where(this.unfinishedOf(request)).limit(1);
-      if (unfinished && unfinished.instruction !== (request.instruction ?? null)) {
+      if (
+        unfinished &&
+        (unfinished.instruction !== (request.instruction ?? null) ||
+          unfinished.onlyRequest !== (request.onlyRequest ?? false))
+      ) {
         throw runBusy();
       }
       // It ended in between: there is room now.
@@ -332,7 +344,7 @@ export class AiRunsService {
     db: DbExecutor,
     run: AiRunRow,
     status: Exclude<AiRunStatus, 'failed' | 'running'>,
-    details: Partial<Pick<AiRunRow, 'model' | 'promptVersion' | 'error'>> = {},
+    details: Partial<Pick<AiRunRow, 'model' | 'promptVersion' | 'error' | 'dropped'>> = {},
   ): Promise<void> {
     return this.write(db, run, status, details);
   }
@@ -341,7 +353,9 @@ export class AiRunsService {
     db: DbExecutor,
     run: AiRunRow,
     status: AiRunStatus,
-    details: Partial<Pick<AiRunRow, 'model' | 'promptVersion' | 'error' | 'failureReason'>>,
+    details: Partial<
+      Pick<AiRunRow, 'model' | 'promptVersion' | 'error' | 'failureReason' | 'dropped'>
+    >,
   ): Promise<void> {
     const written = await db
       .update(aiRun)

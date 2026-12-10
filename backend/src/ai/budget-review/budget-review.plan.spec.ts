@@ -5,7 +5,13 @@ import {
   type BudgetReviewContextInput,
   type ReviewBudgetLine,
 } from './budget-review.context.js';
-import { MAX_BUDGET_LINES, planBudgetReview, type BudgetPlanState } from './budget-review.plan.js';
+import {
+  fromRequest,
+  MAX_BUDGET_LINES,
+  onlyAsked,
+  planBudgetReview,
+  type BudgetPlanState,
+} from './budget-review.plan.js';
 import type { BudgetReviewOutput } from './budget-review.output-schema.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -112,6 +118,9 @@ const out = (...lines: Partial<OutputLine>[]): BudgetReviewOutput => ({
     taskRef: null,
     reason: 'Omdat.',
     cites: ['E'],
+    labels: [],
+    estimatedEuros: null,
+    actualEuros: null,
     ...item,
   })),
   insight: { headline: '  Je houdt ~€ 1660 over.  ', explanation: 'Uitleg.' },
@@ -251,18 +260,18 @@ describe('budget review planner', () => {
     expect(dropped.map((d) => d.reason)).toEqual(Array(5).fill('amount_unbacked'));
   });
 
-  it('never proposes an actual amount', () => {
+  it('never proposes an actual amount of its own', () => {
     const { lines } = plan(
       out(
-        { title: 'Glühwein en drank', amountRef: 'P1', cites: ['P1'] },
-        { title: 'Unisono', amountRef: 'C1', cites: ['C1'] },
+        { title: 'Glühwein en drank', amountRef: 'P1', cites: ['P1'], actualEuros: 782.3 },
+        { title: 'Unisono', amountRef: 'C1', cites: ['C1'], actualEuros: 150 },
       ),
+      { request: 'Het kostte 782,30 en 150.' },
     );
-    // Last year's actual amount is only the source of the estimate; the line itself has none.
+    // Last year's actual amount is only the source of the estimate; the line itself has none,
+    // and an amount only counts on a line asked for in the request.
     for (const planned of lines) {
-      expect(Object.keys(planned.payload).sort()).toEqual(
-        ['estimate', 'labelIds', 'origin', 'supplier', 'task', 'title', 'type'].sort(),
-      );
+      expect(planned.payload.actualCents).toBeNull();
       expect(planned.payload.estimate?.cents).toBeGreaterThan(0);
     }
   });
@@ -338,7 +347,7 @@ describe('budget review planner', () => {
   });
 
   it('proposes uncovered previous-edition lines and applicable checklist items from verdicts', () => {
-    const verdict = { stillNeeded: true, reason: 'Vorig jaar ook.' };
+    const verdict = { stillNeeded: true, reason: 'Vorig jaar ook.', labels: [] };
     const { lines, dropped } = plan({
       ...out(),
       previousLines: [
@@ -352,10 +361,24 @@ describe('budget review planner', () => {
         { ...verdict, ref: 'C1', coveredBy: null, title: 'Verzonnen' },
       ],
       checklist: [
-        { ref: 'C1', applies: true, coveredBy: null, title: 'Unisono', reason: 'Er is een dj.' },
+        {
+          ref: 'C1',
+          labels: [],
+          applies: true,
+          coveredBy: null,
+          title: 'Unisono',
+          reason: 'Er is een dj.',
+        },
         // Covered by a previous-edition line that is proposed anyway.
-        { ref: 'C1', applies: true, coveredBy: 'P9', title: 'Muziek', reason: '…' },
-        { ref: 'C2', applies: false, coveredBy: null, title: 'Bewaking', reason: 'Geen fuif.' },
+        { ref: 'C1', labels: [], applies: true, coveredBy: 'P9', title: 'Muziek', reason: '…' },
+        {
+          ref: 'C2',
+          labels: [],
+          applies: false,
+          coveredBy: null,
+          title: 'Bewaking',
+          reason: 'Geen fuif.',
+        },
       ],
     });
     expect(dropped).toEqual([]);
@@ -370,7 +393,7 @@ describe('budget review planner', () => {
     const { lines, dropped } = plan({
       ...out({ title: 'Glühwein', amountRef: 'P1', cites: ['P1'] }),
       previousLines: [
-        { ref: 'P1', coveredBy: null, stillNeeded: true, title: 'Drank', reason: '…' },
+        { ref: 'P1', labels: [], coveredBy: null, stillNeeded: true, title: 'Drank', reason: '…' },
       ],
     });
     expect(lines.map((l) => l.title)).toEqual(['Drank']);
@@ -383,6 +406,7 @@ describe('budget review planner', () => {
         ...out(),
         previousLines: [
           {
+            labels: [],
             ref: 'P1',
             coveredBy: null,
             stillNeeded: true,
@@ -391,7 +415,9 @@ describe('budget review planner', () => {
           },
         ],
         // The model forgot that last year's line is this same cost.
-        checklist: [{ ref: 'C1', applies: true, coveredBy: null, title: 'Muziek', reason: '…' }],
+        checklist: [
+          { ref: 'C1', labels: [], applies: true, coveredBy: null, title: 'Muziek', reason: '…' },
+        ],
       },
       { existingTitles: ['Tenten huren'] },
     );
@@ -401,11 +427,109 @@ describe('budget review planner', () => {
     const inBudget = plan(
       {
         ...out(),
-        checklist: [{ ref: 'C1', applies: true, coveredBy: null, title: 'Unisono', reason: '…' }],
+        checklist: [
+          { ref: 'C1', labels: [], applies: true, coveredBy: null, title: 'Unisono', reason: '…' },
+        ],
       },
       { existingTitles: ['Muziekrechten (Unisono)'] },
     );
     expect(inBudget.lines).toEqual([]);
     expect(inBudget.dropped).toEqual([{ title: 'Unisono', reason: 'exists' }]);
+  });
+});
+
+describe('only what was asked', () => {
+  it('keeps only the lines citing the request, none from the verdicts', () => {
+    const output: BudgetReviewOutput = {
+      ...out(
+        { title: 'Nadarhekken', amountRef: 'C1', cites: ['[R]', 'C1'] },
+        { title: 'Springkasteel', cites: ['E'] },
+      ),
+      previousLines: [
+        {
+          labels: [],
+          ref: 'P2',
+          coveredBy: null,
+          stillNeeded: true,
+          title: 'Afvalcontainer',
+          reason: 'Nodig.',
+        },
+      ],
+      checklist: [
+        {
+          ref: 'C1',
+          labels: [],
+          applies: true,
+          coveredBy: null,
+          title: 'Unisono',
+          reason: 'Muziek.',
+        },
+      ],
+    };
+    const asked = onlyAsked(output);
+    expect(asked.previousLines).toEqual([]);
+    expect(asked.checklist).toEqual([]);
+    expect(asked.lines.map((line) => line.title)).toEqual(['Nadarhekken']);
+  });
+});
+
+describe('labels', () => {
+  it('takes the labels she picks that the event has, with last year’s line’s', () => {
+    const labelIdsByName = new Map([
+      ['bar', 'label-bar'],
+      ['huur', 'label-huur'],
+    ]);
+    const { lines } = plan(
+      out(
+        { title: 'Andere drank', cites: ['E'], labels: ['BAR ', 'Verzonnen'] },
+        { title: 'Springkasteel', cites: ['E'], labels: ['Huur', 'huur'] },
+      ),
+      { labelIdsByName },
+    );
+    expect(lines.map((line) => line.payload.labelIds)).toEqual([['label-bar'], ['label-huur']]);
+  });
+});
+
+describe('amounts the organizer wrote', () => {
+  const request = 'Voeg andere drank toe: geraamd 8500, werkelijk € 9.300,50.';
+
+  it('takes the estimate and actual amount that stand in their words', () => {
+    expect(
+      fromRequest({ cites: ['R', 'E'], estimatedEuros: 8500, actualEuros: 9300.5 }, request),
+    ).toEqual({ estimatedCents: 850_000, actualCents: 930_050 });
+  });
+
+  it('drops an amount they did not write, and any on a line not citing them', () => {
+    expect(
+      fromRequest({ cites: ['[R]'], estimatedEuros: 8600, actualEuros: 9300.5 }, request),
+    ).toEqual({ estimatedCents: null, actualCents: 930_050 });
+    expect(fromRequest({ cites: ['E'], estimatedEuros: 8500, actualEuros: null }, request)).toEqual(
+      { estimatedCents: null, actualCents: null },
+    );
+    expect(fromRequest({ cites: ['R'], estimatedEuros: 8500, actualEuros: null }, null)).toEqual({
+      estimatedCents: null,
+      actualCents: null,
+    });
+  });
+
+  it('puts them on the line, over last year’s amount', () => {
+    const context = buildBudgetReviewContext({ ...input(), instruction: request }, CHECKLIST);
+    const { lines } = planBudgetReview(
+      out({
+        title: 'Andere drank',
+        amountRef: 'P1',
+        cites: ['R', 'P1'],
+        estimatedEuros: 8500,
+        actualEuros: 9300.5,
+      }),
+      context.refs,
+      context.records,
+      context.insight,
+      state({ request }),
+    );
+    expect(lines[0]!.payload).toMatchObject({
+      estimate: { basis: 'request', cents: 850_000 },
+      actualCents: 930_050,
+    });
   });
 });

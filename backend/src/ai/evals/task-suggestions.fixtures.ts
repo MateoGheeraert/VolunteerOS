@@ -49,6 +49,10 @@ const always: EvalCase['checks'] = [
   { name: 'at most 2 questions', pass: (plan) => questions(plan).length <= 2 },
 ];
 
+/** The first proposal's task, if there is one. */
+const firstPayload = (plan: Plan) =>
+  plan.suggestions[0]?.payload as { dueDate: string | null; labelIds?: string[] } | undefined;
+
 export const TASK_SUGGESTION_CASES: EvalCase[] = [
   {
     name: 'Student party, first edition',
@@ -141,6 +145,57 @@ export const TASK_SUGGESTION_CASES: EvalCase[] = [
     checks: [
       ...always,
       { name: 'asks at least one question', pass: (plan) => questions(plan).length >= 1 },
+    ],
+  },
+  {
+    // From the chat (card 149): "maak taken voor de catering".
+    name: 'Request: tasks for the catering only',
+    input: base({
+      event: {
+        ...base({}).event,
+        name: 'Spaghettiavond KSA Torhout',
+        eventType: 'meal',
+        expectedAttendance: 250,
+      },
+      currentTasks: [{ id: ids('c', 1), title: 'Zaal reserveren' }],
+      instruction: 'Maak taken voor de catering: koken, inkopen en afwas.',
+    }),
+    checks: [
+      ...always,
+      { name: 'suggests tasks', pass: (plan) => titles(plan).length >= 2 },
+      {
+        name: 'every task cites the request',
+        pass: (plan) =>
+          plan.suggestions
+            .filter((s) => s.kind === 'task_suggestion')
+            .every((s) => s.citations.some((c) => c.type === 'request')),
+      },
+      {
+        name: 'something about cooking, shopping or dishes',
+        pass: (plan) => anyTitle(plan, /kok|inkop|boodschap|afwas|saus|spaghetti/),
+      },
+    ],
+  },
+  {
+    // From the chat: a date in words and a label, which were lost before.
+    name: 'Request: one task with the date and label they named',
+    input: base({
+      currentTasks: [{ id: ids('c', 1), title: 'Vergunning aanvragen' }],
+      instruction: 'Maak een taak om de tent te huren tegen morgen, met het label Opbouw.',
+      labels: ['Bar', 'Opbouw', 'Promotie'],
+    }),
+    checks: [
+      ...always,
+      { name: 'one task', pass: (plan) => titles(plan).length === 1 },
+      { name: 'about the tent', pass: (plan) => anyTitle(plan, /tent/) },
+      {
+        name: 'due tomorrow (2026-11-20)',
+        pass: (plan) => firstPayload(plan)?.dueDate === '2026-11-20',
+      },
+      {
+        name: 'labelled Opbouw',
+        pass: (plan) => firstPayload(plan)?.labelIds?.join() === 'Opbouw',
+      },
     ],
   },
 ];

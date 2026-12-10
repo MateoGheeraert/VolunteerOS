@@ -304,6 +304,7 @@ describe('with Mila available', () => {
       trigger: 'on_demand',
       status: 'queued',
       failureReason: null,
+      dropped: [],
       createdAt: expect.any(String),
       finishedAt: null,
     };
