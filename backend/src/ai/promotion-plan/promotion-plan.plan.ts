@@ -51,6 +51,8 @@ export const REQUEST_REF = 'R';
 
 const promoKey = (catalogKey: string) => `promo:${catalogKey}`;
 const promoTaskKey = (taskId: string) => `promo:task:${taskId}`;
+/** An action only the organizer's request backs: keyed by its title. */
+const promoRequestKey = (title: string) => `promo:request:${normalizeText(title)}`;
 
 /** The dedup keys of the actions decided before. */
 export function decidedActions(
@@ -72,15 +74,15 @@ export function excludedCatalogKeys(
   return new Set(
     [...acceptedKeys, ...(hasRequest ? [] : rejectedKeys)]
       .map((key) => key.replace(/^promo:/, ''))
-      .filter((key) => !key.startsWith('task:')),
+      .filter((key) => !key.startsWith('task:') && !key.startsWith('request:')),
   );
 }
 
 /**
  * Turns the model's plan into the suggestions to save, applying every rule the model may miss:
  * - every action has a title;
- * - every action cites a catalogue action or a previous-edition task (citing only the event is
- *   not enough), and every reference it cites was sent;
+ * - every action cites a catalogue action, a previous-edition task or what the organizer asked
+ *   for (citing only the event is not enough), and every reference it cites was sent;
  * - no action that is already a task or was accepted before, nor a rejected one unless it cites
  *   what the organizer asks for now;
  * - the due date is never before today;
@@ -113,17 +115,22 @@ export function planPromotionActions(
       drop('empty');
       continue;
     }
-    if (!citations || (!catalogRef && !taskRef)) {
+    // What they asked for in so many words needs no catalogue action ("een giveaway op Facebook").
+    const asked = cites.includes(REQUEST_REF) && refs.has(REQUEST_REF);
+    if (!citations || (!catalogRef && !taskRef && !asked)) {
       drop('unbacked');
       continue;
     }
     const catalogItem = catalogRef ? catalogRefs.get(catalogRef)! : null;
-    const dedupKey = catalogItem ? promoKey(catalogItem.key) : promoTaskKey(refs.get(taskRef!)!.id);
+    const dedupKey = catalogItem
+      ? promoKey(catalogItem.key)
+      : taskRef
+        ? promoTaskKey(refs.get(taskRef)!.id)
+        : promoRequestKey(title);
     if (existing.has(normalizeText(title))) {
       drop('exists');
       continue;
     }
-    const asked = cites.includes(REQUEST_REF);
     if (state.acceptedKeys.has(dedupKey) || (state.rejectedKeys.has(dedupKey) && !asked)) {
       drop('decided');
       continue;
@@ -192,3 +199,9 @@ export function dueDateFor(
     weeksBefore: Math.floor(daysBetween(dueDate, state.eventStartDate) / 7),
   };
 }
+
+/** A plan asked for "only what was asked" (`aiRun.onlyRequest`): the actions citing the request. */
+export const onlyAskedActions = (suggestions: PlannedPromoAction[]): PlannedPromoAction[] =>
+  suggestions.filter((suggestion) =>
+    suggestion.citations.some((citation) => citation.type === 'request'),
+  );

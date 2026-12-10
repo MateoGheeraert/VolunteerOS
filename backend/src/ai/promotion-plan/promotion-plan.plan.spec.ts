@@ -6,6 +6,7 @@ import {
   excludedCatalogKeys,
   MAX_PROMO_ACTIONS,
   dueDateFor,
+  onlyAskedActions,
   planPromotionActions,
   type PromotionPlanState,
 } from './promotion-plan.plan.js';
@@ -104,6 +105,28 @@ describe('planPromotionActions', () => {
     const result = plan([action({ cites: ['P1', 'P'] })]);
     expect(result.suggestions[0]!.dedupKey).toBe('promo:task:task-old-1');
     expect(result.suggestions[0]!.payload.catalogKey).toBeNull();
+  });
+
+  it('accepts an action only the organizer’s request backs, keyed by its title', () => {
+    const withRequest = new Map([
+      ...refs,
+      ['R', { type: 'request', id: 'event-1', label: 'giveaway op Facebook' }] as const,
+    ]);
+    const result = planPromotionActions(
+      { actions: [action({ title: 'Giveaway op Facebook', cites: ['R', 'E'] })] },
+      withRequest,
+      catalogRefs,
+      state(),
+    );
+    expect(result.suggestions).toMatchObject([
+      {
+        dedupKey: 'promo:request:giveaway op facebook',
+        payload: { catalogKey: null },
+        citations: [{ type: 'request' }, { type: 'event' }],
+      },
+    ]);
+    // Without a request, citing R is citing something unknown.
+    expect(plan([action({ cites: ['R', 'E'] })]).dropped).toMatchObject([{ reason: 'unbacked' }]);
   });
 
   it('drops actions citing nothing, only the event, or an unknown reference', () => {
@@ -231,5 +254,19 @@ describe('dueDateFor', () => {
   it('moves a past date to today and clamps silly values', () => {
     expect(dueDateFor(dates, 10).dueDate).toBe('2026-11-25');
     expect(dueDateFor(dates, -3)).toEqual({ dueDate: '2026-12-19', weeksBefore: 0 });
+  });
+});
+
+describe('onlyAskedActions', () => {
+  it('keeps only the actions that cite the request', () => {
+    const action = (title: string, type: 'request' | 'event') => ({
+      title,
+      citations: [{ type, id: 'event-1', label: title }],
+    });
+    const kept = onlyAskedActions([
+      action('Giveaway', 'request'),
+      action('Affiches', 'event'),
+    ] as unknown as Parameters<typeof onlyAskedActions>[0]);
+    expect(kept.map((a) => a.title)).toEqual(['Giveaway']);
   });
 });

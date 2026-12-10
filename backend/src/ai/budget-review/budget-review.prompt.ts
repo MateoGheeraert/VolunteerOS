@@ -4,7 +4,7 @@ import { requestPrompt } from '../shared/request-prompt.js';
  * The budget-review prompt ("Mila, bekijk mijn begroting"). Bump the version on every change and
  * run `pnpm ai:eval` before merging; runs and usage rows record which version produced them.
  */
-export const BUDGET_REVIEW_PROMPT_VERSION = 'budget-review@2';
+export const BUDGET_REVIEW_PROMPT_VERSION = 'budget-review@4';
 
 export const BUDGET_REVIEW_SYSTEM = `You are Mila, the assistant in VolunteerOS. You help volunteer organizations in Belgium prepare their events. The organizers are volunteers, not accountants.
 
@@ -24,6 +24,8 @@ Return:
   - When the budget is empty and there is no previous edition: the income and the main costs typical for this kind and size of event (tickets or meals sold, drinks, ingredients, hall rental…). Origin typical, cite E.
   - Never a line a verdict already covers or proposes, and no sponsorship or subsidy out of nothing.
   - amountRef: a previous-edition line with an actual amount of the same type, or a checklist item, when the line is that same cost; otherwise null.
+  - estimatedEuros, actualEuros: null, unless the organizer wrote them in [R] (see below).
+- labels, on every verdict and line: the labels of this event (under "Labels of this event") that fit the line, by their exact name, as the current budget uses them ("Bar" for drinks). [] when none fits; never a label the event doesn't have.
 - insight: explain the computed figures. headline: one short sentence with the main point. explanation: two to four sentences. Use only the numbers under "Figures computed by the app", rounded to whole euros; never compute new ones. With scenarios, say what changes with fewer visitors and that fixed costs stay the same ("bij 600 i.p.v. 800 bezoekers: ~€ 438 minder; de tent blijft even duur"). Without figures, say what would help: amounts in the budget, or the expected number of visitors.
 
 Rules:
@@ -41,11 +43,25 @@ const REQUEST_RULES = `
 The organizer told you something to take into account ([R] at the end of the context). It beats the records:
 - What it rules out is not proposed: set stillNeeded or applies to false, with R in the reason ("de zaal is gratis dit jaar").
 - What it asks for or mentions as new becomes a line in lines with origin request, citing R (and E). amountRef only when a record is that same cost.
+- Amounts they write for such a line go in estimatedEuros (what they expect or estimated, "geraamd") and actualEuros (what it really cost or brought in, "werkelijk", "kostte uiteindelijk"), in euros, exactly the number they wrote ("8500" → 8500, "€ 9.300,50" → 9300.5). Never an amount they did not write, never one computed from theirs.
 - Everything else as usual.
 - Their words beat "Suggested before".`;
+
+/**
+ * Added when the organizer asked for something specific in Mila's chat ("voeg een lijn toe voor de
+ * DJ"): only that, no review. The app ignores the verdicts and keeps only lines citing R.
+ */
+const ONLY_REQUEST_RULES = `
+
+This time, propose ONLY what [R] asks for. This is not a review:
+- Return previousLines and checklist as empty lists.
+- Put each line they ask for in lines, citing R: a previous-edition line (P…) or checklist item (C…) that is the same cost as amountRef, so its amount is used; otherwise amountRef null.
+- A line that is already in the current budget (B…), by meaning: propose nothing for it.
+- Nothing else: no other lines. The insight is not shown; one short sentence is enough.`;
 
 export const budgetReviewPrompt = requestPrompt(
   BUDGET_REVIEW_PROMPT_VERSION,
   BUDGET_REVIEW_SYSTEM,
   REQUEST_RULES,
+  ONLY_REQUEST_RULES,
 );

@@ -129,6 +129,7 @@ describe('promotion plan runs', () => {
       trigger: 'on_demand',
       status: 'queued',
       failureReason: null,
+      dropped: [],
       createdAt: expect.any(String),
       finishedAt: null,
     };
@@ -142,7 +143,7 @@ describe('promotion plan runs', () => {
   it('proposes actions, and a new plan replaces the open ones', async () => {
     expect(await runPlan()).toMatchObject({
       status: 'succeeded',
-      promptVersion: 'promotion-plan@1',
+      promptVersion: 'promotion-plan@2',
     });
     expect(await titles()).toEqual([POSTERS, UIT]);
     expect((await state()).mila.run).toMatchObject({ status: 'succeeded', instruction: null });
@@ -182,7 +183,7 @@ describe('promotion plan runs', () => {
     await decide(POSTERS, 'reject');
     plan = (prompt) => bothActions(prompt, ['R']);
     const run = await runPlan('toch affiches bij de bakker');
-    expect(run.promptVersion).toBe('promotion-plan@1+request');
+    expect(run.promptVersion).toBe('promotion-plan@2+request');
     expect(calls[1]!.prompt).toContain('[R] The organizer asks: "toch affiches bij de bakker"');
     expect(await titles()).toEqual([POSTERS, UIT]);
   });

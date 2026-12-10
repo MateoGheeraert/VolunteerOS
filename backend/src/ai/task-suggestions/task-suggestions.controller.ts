@@ -3,7 +3,7 @@ import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentEventAccess, OrgScoped, RequireEventAccess } from '../../authz/authz.decorators.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import { CurrentOrg, type OrgContext } from '../../authz/org-context.js';
-import { aiRunSchema } from '../ai.api-schemas.js';
+import { aiRunSchema, askMilaSchema, type AskMilaInput } from '../ai.api-schemas.js';
 import {
   acceptTaskSuggestionsSchema,
   type AcceptTaskSuggestionsInput,
@@ -25,8 +25,12 @@ export class TaskSuggestionsController {
   @HttpCode(202)
   @RequireEventAccess('manage')
   @ApiResponse({ status: 202, standardSchema: aiRunSchema })
-  request(@CurrentOrg() org: OrgContext, @CurrentEventAccess() access: EventAccess) {
-    return this.suggestions.request(org, access);
+  request(
+    @CurrentOrg() org: OrgContext,
+    @CurrentEventAccess() access: EventAccess,
+    @Body({ schema: askMilaSchema }) body: AskMilaInput,
+  ) {
+    return this.suggestions.request(org, access, body.instruction);
   }
 
   @Post('accept')

@@ -4,7 +4,7 @@ import { requestPrompt } from '../shared/request-prompt.js';
  * The promotion-plan prompt. Bump the version on every change and run `pnpm ai:eval` before
  * merging; runs and usage rows record which version produced them.
  */
-export const PROMOTION_PLAN_PROMPT_VERSION = 'promotion-plan@1';
+export const PROMOTION_PLAN_PROMPT_VERSION = 'promotion-plan@2';
 
 export const PROMOTION_PLAN_SYSTEM = `You are Mila, the assistant in VolunteerOS. You help volunteer organizations in Flanders (Belgium) prepare their events. The organizers are volunteers with little time and money, not marketers.
 
@@ -41,10 +41,21 @@ const REQUEST_RULES = `
 
 The organizer asked for something ([R] at the end of the context):
 - Cite R, next to the catalogue action or last year's task, for every action that is there because they asked for it.
+- An action they ask for that is in neither the catalogue nor last year's tasks: propose it anyway, citing R (and E), with what they said (what, where, when, cost) and the rest filled in sensibly. This is the one exception to "never propose an action that is not in the catalogue or last year's tasks".
+- A cost they name ("een consumptiekaart van 30 euro") is its estimatedCostEuros.
 - Their request beats "Suggested before" for actions marked rejected: propose such an action again when they ask for it now, citing R. Never propose a rejected action they did not ask for, nor an accepted one.`;
+
+/**
+ * Added when the organizer asked for something specific in Mila's chat ("een post op Instagram
+ * een week voor het event"): only that, no plan. The app keeps only actions citing R.
+ */
+const ONLY_REQUEST_RULES = `
+
+This time, propose ONLY the actions [R] asks for, each citing R. This is not a plan: no other actions.`;
 
 export const promotionPlanPrompt = requestPrompt(
   PROMOTION_PLAN_PROMPT_VERSION,
   PROMOTION_PLAN_SYSTEM,
   REQUEST_RULES,
+  ONLY_REQUEST_RULES,
 );

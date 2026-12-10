@@ -1,5 +1,6 @@
 import {
   brusselsClock,
+  brusselsDay,
   clockToMinutes,
   fromBrussels,
   addDays,
@@ -36,8 +37,19 @@ export interface PlannedPlanningCard {
 export interface DroppedCard {
   kind: PlannedPlanningCard['kind'];
   title: string;
-  reason: 'unbacked' | 'exists' | 'duplicate' | 'invalid' | 'no_change' | 'too_many';
+  reason:
+    | 'unbacked'
+    | 'exists'
+    | 'duplicate'
+    | 'invalid'
+    | 'no_change'
+    | 'too_many'
+    | 'outside_hours'
+    | 'too_many_shifts';
 }
+
+/** Any time at all: to tell a shift outside the event's hours from one with impossible times. */
+const ANY_TIME = { startsAt: new Date(0), endsAt: new Date(8.64e15) };
 
 export interface ShiftPlan {
   cards: PlannedPlanningCard[];
@@ -80,11 +92,29 @@ export function planShiftSuggestions(
     }
     const shifts: TeamSuggestionPayload['shifts'] = [];
     const starts = new Set<number>();
+    // A shift left out of the team is said too, so the organizer knows why it is missing.
+    const dropShift = (shift: (typeof item.shifts)[number], reason: DroppedCard['reason']) =>
+      dropped.push({
+        kind: 'team_suggestion',
+        title: `${name} ${shift.day} ${shift.start}–${shift.end}`,
+        reason,
+      });
     for (const shift of item.shifts) {
       const slot = toSlot(shift.day, shift.start, shift.end, state.window, { trim: true });
       const capacity = Math.round(shift.capacity);
-      if (!slot || capacity < 1 || capacity > MAX_CAPACITY) continue;
-      if (starts.has(slot.startsAt.getTime())) continue;
+      if (!slot) {
+        const anyTime = toSlot(shift.day, shift.start, shift.end, ANY_TIME);
+        dropShift(shift, anyTime ? 'outside_hours' : 'invalid');
+        continue;
+      }
+      if (capacity < 1 || capacity > MAX_CAPACITY) {
+        dropShift(shift, 'invalid');
+        continue;
+      }
+      if (starts.has(slot.startsAt.getTime())) {
+        dropShift(shift, 'duplicate');
+        continue;
+      }
       starts.add(slot.startsAt.getTime());
       shifts.push({
         startsAt: slot.startsAt.toISOString(),
@@ -94,7 +124,8 @@ export function planShiftSuggestions(
       });
     }
     if (shifts.length === 0) {
-      drop('invalid');
+      // Each shift already says why it was left out; a team without any is invalid itself.
+      if (item.shifts.length === 0) drop('invalid');
       continue;
     }
     if (full()) {
@@ -103,6 +134,13 @@ export function planShiftSuggestions(
     }
     seen.add(key);
     shifts.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    for (const extra of shifts.slice(MAX_SHIFTS_PER_TEAM)) {
+      dropped.push({
+        kind: 'team_suggestion',
+        title: `${name} ${brusselsDay(new Date(extra.startsAt))} ${brusselsClock(new Date(extra.startsAt))}`,
+        reason: 'too_many_shifts',
+      });
+    }
     cards.push({
       kind: 'team_suggestion',
       dedupKey: key,
@@ -168,7 +206,11 @@ export function planShiftSuggestions(
           ? toSlot(item.day, item.start, item.end, state.window, { trim: true })
           : null;
       if (!slot) {
-        drop('invalid');
+        const anyTime =
+          item.day && item.start && item.end
+            ? toSlot(item.day, item.start, item.end, ANY_TIME)
+            : null;
+        drop(anyTime ? 'outside_hours' : 'invalid');
         continue;
       }
       const taken = [...state.shiftRefs.values()].some(
@@ -193,6 +235,7 @@ export function planShiftSuggestions(
           fromCapacity: null,
           capacity,
           requested: requestedOf(slot),
+          meetingPoint: item.meetingPoint?.trim().slice(0, 200) || null,
         },
         citations,
       };

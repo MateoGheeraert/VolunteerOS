@@ -22,6 +22,9 @@ export const budgetReviewOutputSchema = z.object({
         .boolean()
         .describe('False only when the records show it no longer applies to this edition'),
       title: z.string().describe('Title for the new line: last year’s, or shorter'),
+      labels: z
+        .array(z.string())
+        .describe('Labels of this event that fit the line, by their exact name; [] when none'),
       reason: z.string().describe('Why, in one or two sentences'),
     }),
   ),
@@ -37,6 +40,9 @@ export const budgetReviewOutputSchema = z.object({
         ),
       title: z.string().describe('Short budget line title, in the output language'),
       reason: z.string().describe('Why, in one or two sentences'),
+      labels: z
+        .array(z.string())
+        .describe('Labels of this event that fit the line, by their exact name; [] when none'),
     }),
   ),
   lines: z.array(
@@ -52,8 +58,21 @@ export const budgetReviewOutputSchema = z.object({
             'checklist item (C2); null when neither fits',
         ),
       taskRef: z.string().nullable().describe('The task this cost belongs to (T2), or null'),
+      estimatedEuros: z
+        .number()
+        .nullable()
+        .describe('The estimate the organizer wrote in [R] for this line, in euros; else null'),
+      actualEuros: z
+        .number()
+        .nullable()
+        .describe(
+          'The actual amount the organizer wrote in [R] for this line, in euros; else null',
+        ),
       reason: z.string().describe('Why this line, in one or two sentences'),
       cites: z.array(z.string()).describe('References of the records this is based on'),
+      labels: z
+        .array(z.string())
+        .describe('Labels of this event that fit the line, by their exact name; [] when none'),
     }),
   ),
   insight: z.object({
