@@ -50,7 +50,7 @@ export const requestTaskSuggestions = actionClient
   .metadata({ name: 'requestTaskSuggestions', ...asksMila })
   .bindArgsSchemas([id])
   .action(async ({ bindArgsParsedInputs: [eventId] }) => {
-    await taskSuggestionsControllerRequest({ path: { eventId } });
+    await taskSuggestionsControllerRequest({ path: { eventId }, body: {} });
     revalidateEvent(eventId);
   });
 

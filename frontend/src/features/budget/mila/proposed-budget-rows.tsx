@@ -183,7 +183,15 @@ function ProposedRow({
               <span className="text-muted-foreground">—</span>
             )}
           </span>
-          <span className="text-muted-foreground">—</span>
+          {payload.actualCents ? (
+            <span className={cn('font-bold', isIncome ? 'text-status-ok' : 'text-status-bad')}>
+              <span className="sr-only">{t('actual')}: </span>
+              {isIncome ? '+ ' : '− '}
+              {formatCents(payload.actualCents)}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          )}
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
@@ -204,12 +212,13 @@ function ProposedRow({
 
 /**
  * Where the estimate comes from, so it can be checked: last year's amount (and how it scaled to
- * this year's visitors), or the richtprijs to ask a quote for. Never an actual amount.
+ * this year's visitors), the richtprijs to ask a quote for, or the organizer's own words.
  */
-function EstimateBasis({ line }: { line: BudgetLineSuggestion }) {
+export function EstimateBasis({ line }: { line: BudgetLineSuggestion }) {
   const t = useTranslations('mila.budget');
   const { estimate } = line.payload;
-  if (!estimate) return <>{t('noAmount')}</>;
+  if (!estimate) return <>{line.payload.actualCents ? t('fromRequest') : t('noAmount')}</>;
+  if (estimate.basis === 'request') return <>{t('fromRequest')}</>;
   if (estimate.basis === 'richtprijs') {
     return (
       <>

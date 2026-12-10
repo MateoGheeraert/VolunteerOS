@@ -1,5 +1,12 @@
 import type { UIMessage } from 'ai';
-import type { MilaChatData, MilaChatSource, MilaMessage } from '@/api/generated/types.gen';
+import type {
+  AiRun,
+  AiSuggestion,
+  MilaChatData,
+  MilaChatSource,
+  MilaMessage,
+  MilaProposalBlock,
+} from '@/api/generated/types.gen';
 
 /** Where a source chip leads: the item's page, opened on it where the page can. */
 export function sourceHref(source: MilaChatSource): string {
@@ -71,3 +78,73 @@ export function toChatMessages(messages: readonly MilaMessage[]): MilaUIMessage[
         },
   );
 }
+
+/** The features she can start from the chat, whose runs show as a proposal block. */
+const BLOCK_FEATURES = [
+  'task_suggestions',
+  'shift_suggestions',
+  'budget_review',
+  'promotion_plan',
+] as const;
+export type BlockFeature = (typeof BLOCK_FEATURES)[number];
+
+/** A run's feature, when the chat shows its block; null for any other. */
+export const blockFeature = (feature: AiRun['feature']): BlockFeature | null =>
+  (BLOCK_FEATURES as readonly string[]).includes(feature) ? (feature as BlockFeature) : null;
+
+/** The page each feature's proposals stand on, below the event. */
+export const blockPage: Record<BlockFeature, string> = {
+  task_suggestions: 'tasks',
+  shift_suggestions: 'planning',
+  budget_review: 'budget',
+  promotion_plan: 'promotion',
+};
+
+/** What became of a decided proposal, for its badge; null while it is open. */
+export function decidedLabel(
+  status: AiSuggestion['status'],
+): 'accepted' | 'rejected' | 'replaced' | null {
+  switch (status) {
+    case 'pending':
+      return null;
+    case 'accepted':
+      return 'accepted';
+    case 'rejected':
+      return 'rejected';
+    case 'dismissed_stale':
+      return 'replaced';
+  }
+}
+
+/**
+ * Her answers' proposal blocks as the page last loaded them, by message. They change after the
+ * answer (a run finishes, a proposal is decided), so the chat shows these rather than the copy
+ * that came with her answer's stream.
+ */
+export const blocksByMessage = (
+  messages: readonly MilaMessage[],
+): ReadonlyMap<string, MilaProposalBlock[]> =>
+  new Map(messages.map((message) => [message.id, message.proposals]));
+
+/** The reasons a run gives for leaving something out that the chat has words for. */
+const DROP_REASONS = [
+  'exists',
+  'duplicate',
+  'unbacked',
+  'too_many',
+  'amount_unbacked',
+  'field_filled',
+  'invalid_value',
+  'invalid',
+  'no_change',
+  'empty',
+  'decided',
+  'over_budget',
+  'outside_hours',
+  'too_many_shifts',
+] as const;
+export type DropReason = (typeof DROP_REASONS)[number] | 'other';
+
+/** A run's reason as one the chat can say; `other` for one it doesn't know. */
+export const dropReason = (reason: string): DropReason =>
+  (DROP_REASONS as readonly string[]).includes(reason) ? (reason as DropReason) : 'other';

@@ -1443,7 +1443,8 @@
         "suggestedTeam": "Voorgesteld team: {name}",
         "noneThisDay": "Geen voorgestelde shiften op deze dag.",
         "capacityProposal": "Ik stel {to} personen voor (nu {from})",
-        "trimmed": "Gevraagd: {time}. Ingekort tot de uren van het event: verleng het event in de instellingen als je later wil."
+        "trimmed": "Gevraagd: {time}. Ingekort tot de uren van het event: verleng het event in de instellingen als je later wil.",
+        "meetingPoint": "Verzamelen: {place}"
       },
       "teamDialog": {
         "title": "Team en shiften aanmaken",
@@ -1619,7 +1620,9 @@
         "placeholder": "Bv. de zaal krijgen we gratis, en we verkopen dit jaar ook hotdogs",
         "help": "Wat je uitsluit, stel ik niet voor; wat je nieuw noemt, zet ik erbij. Je ziet mijn voorstel gestippeld in de tabel.",
         "submit": "Bekijk mijn begroting"
-      }
+      },
+      "fromRequest": "Bedrag zoals je het zelf opgaf",
+      "actual": "werkelijk"
     },
     "promotion": {
       "bar": {
@@ -1680,7 +1683,7 @@
     },
     "chat": {
       "title": "Vraag het aan {name}",
-      "intro": "Ik lees alles van dit event en de vorige edities, en zeg waar ik het vond. Ik kan nog niets voor je aanpassen.",
+      "intro": "Ik lees alles van dit event en de vorige edities, en zeg waar ik het vond. Vraag me om voorstellen voor taken, shiften, je begroting of promotie: jij beslist wat erbij komt.",
       "starters": {
         "missing": "Wat ontbreekt er nog?",
         "budget": "Hoe staat de begroting ervoor?",
@@ -1706,11 +1709,68 @@
         "get_suppliers": "{name} bekijkt de leveranciers…",
         "get_promotion": "{name} bekijkt de promotie…",
         "get_files": "{name} bekijkt de bestanden…",
-        "get_activity": "{name} leest wat er veranderde…"
+        "get_activity": "{name} leest wat er veranderde…",
+        "propose_tasks": "{name} start voorstellen voor taken…",
+        "propose_teams_and_shifts": "{name} start voorstellen voor teams en shiften…",
+        "review_budget": "{name} gaat de begroting nakijken…",
+        "propose_promotion": "{name} start voorstellen voor de promotie…"
       },
       "sources": "Bronnen",
       "stop": "Stoppen",
-      "about": "{name} over {event}"
+      "about": "{name} over {event}",
+      "proposals": {
+        "title": {
+          "task_suggestions": "Voorstellen voor taken",
+          "shift_suggestions": "Voorstellen voor teams en shiften",
+          "budget_review": "Voorstellen voor de begroting",
+          "promotion_plan": "Voorstellen voor de promotie"
+        },
+        "busy": "{name} werkt eraan…",
+        "none": "Geen nieuwe voorstellen deze keer.",
+        "open": {
+          "task_suggestions": "Naar de taken",
+          "shift_suggestions": "Naar de planning",
+          "budget_review": "Naar de begroting",
+          "promotion_plan": "Naar de promotie"
+        },
+        "status": {
+          "accepted": "Toegevoegd",
+          "rejected": "Niet nodig",
+          "replaced": "Vervangen"
+        },
+        "decideOnPage": "Aanvullen op de pagina",
+        "skip": "Overslaan",
+        "details": {
+          "noDueDate": "Geen deadline",
+          "unassigned": "Nog aan niemand toegewezen",
+          "openQuestion": "Beantwoord deze vraag op de takenpagina.",
+          "meetingPoint": "Verzamelen: {place}",
+          "newShift": "nieuwe shift, {people}",
+          "withBudgetLine": "Komt ook als kost in je begroting.",
+          "type": "Soort",
+          "fillInYourself": "Vul je zelf in",
+          "noLabels": "geen",
+          "teamMeetingPoint": "Verzamelen waar het team verzamelt"
+        },
+        "droppedTitle": "Niet voorgesteld ({count})",
+        "dropReason": {
+          "exists": "bestaat al",
+          "duplicate": "dubbel",
+          "unbacked": "kon ik niet onderbouwen",
+          "too_many": "te veel in één keer",
+          "amount_unbacked": "bedrag niet onderbouwd",
+          "field_filled": "is al ingevuld",
+          "invalid_value": "ongeldige waarde",
+          "invalid": "ongeldige tijden of aantallen",
+          "no_change": "verandert niets",
+          "empty": "zonder titel",
+          "decided": "al eerder beslist",
+          "over_budget": "past niet in het promotiebudget",
+          "outside_hours": "valt buiten de uren van het event",
+          "too_many_shifts": "meer dan 8 shiften voor één team",
+          "other": "kon ik niet voorstellen"
+        }
+      }
     }
   }
 }

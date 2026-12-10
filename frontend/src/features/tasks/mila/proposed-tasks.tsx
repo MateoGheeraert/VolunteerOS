@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Citations } from '@/features/ai/citations';
 import { useRejectSuggestion } from '@/features/ai/use-reject-suggestion';
+import { LabelChip, labelsOf } from '@/features/labels/label-chip';
 import { formatDay } from '@/lib/format';
 import { acceptTaskSuggestion, acceptTaskSuggestionsAsIs } from '@/server/ai/actions';
 import { PriorityBadge } from '../task-badges';
@@ -36,7 +37,7 @@ export function ProposedTasks({
   as: 'li' | 'article';
 }) {
   const t = useTranslations('mila.tasks');
-  const { event } = useTasksContext();
+  const { event, labels } = useTasksContext();
   const [editing, setEditing] = useState<TaskSuggestion | null>(null);
   return (
     <>
@@ -61,7 +62,7 @@ export function ProposedTasks({
               key={editing.id}
               event={event}
               action={acceptTaskSuggestion.bind(null, eventId, editing.id)}
-              defaultValues={suggestionToTaskForm(editing)}
+              defaultValues={suggestionToTaskForm(editing, labels)}
               submitLabel={t('addTask')}
               onDone={() => setEditing(null)}
               onCancel={() => setEditing(null)}
@@ -88,6 +89,7 @@ function ProposedTask({
   const feedback = useActionFeedback();
   const add = useAction(acceptTaskSuggestionsAsIs.bind(null, eventId), feedback);
   const reject = useRejectSuggestion(eventId, suggestion.id);
+  const { labels } = useTasksContext();
   const { payload } = suggestion;
 
   return (
@@ -107,13 +109,16 @@ function ProposedTask({
             {formatDay(payload.dueDate)}
           </span>
         )}
+        {labelsOf(labels, payload.labelIds ?? []).map((label) => (
+          <LabelChip key={label.id} label={label} />
+        ))}
       </span>
       <p className="text-sm text-mila-ink">{suggestion.explanation}</p>
       <Citations citations={suggestion.citations} />
       <MilaDecisionButtons
         kind="new"
         describedBy={titleId}
-        onAccept={() => add.executeAsync({ items: [asIsItem(suggestion)] })}
+        onAccept={() => add.executeAsync({ items: [asIsItem(suggestion, labels)] })}
         onEdit={onEdit}
         onReject={reject.executeAsync}
       />
@@ -130,11 +135,12 @@ export function AddAllTasks({
   suggestions: TaskSuggestion[];
 }) {
   const feedback = useActionFeedback();
+  const { labels } = useTasksContext();
   const addAll = useAction(acceptTaskSuggestionsAsIs.bind(null, eventId), feedback);
   return (
     <MilaAddAll
       count={suggestions.length}
-      onAddAll={() => addAll.executeAsync({ items: suggestions.map(asIsItem) })}
+      onAddAll={() => addAll.executeAsync({ items: suggestions.map((s) => asIsItem(s, labels)) })}
     />
   );
 }

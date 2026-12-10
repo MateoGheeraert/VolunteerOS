@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AcceptTaskSuggestions, AiSuggestion } from '@/api/generated/types.gen';
+import type { AcceptTaskSuggestions, AiSuggestion, Label } from '@/api/generated/types.gen';
 import { zAcceptEventUpdate, zAnswerQuestion, zDraftTasks } from '@/api/generated/zod.gen';
 import { msg } from '@/i18n/keys';
 import { EMPTY_TASK, type TaskFormValues } from '../schemas';
@@ -25,19 +25,32 @@ export const eventUpdateSchema = z.object({
   value: z.string().trim().min(1, msg('mila.tasks.validation.valueRequired')).max(VALUE_MAX),
 });
 
+/** Her labels that the event still has: one deleted since would make adding the task fail. */
+const labelsStillThere = (suggestion: TaskSuggestion, labels: Pick<Label, 'id'>[]) => {
+  const existing = new Set(labels.map((label) => label.id));
+  return (suggestion.payload.labelIds ?? []).filter((id) => existing.has(id));
+};
+
 /** Accepting a task without editing it: the suggestion is the task. */
-export const asIsItem = (suggestion: TaskSuggestion): AcceptTaskSuggestions['items'][number] => ({
+export const asIsItem = (
+  suggestion: TaskSuggestion,
+  labels: Pick<Label, 'id'>[],
+): AcceptTaskSuggestions['items'][number] => ({
   suggestionId: suggestion.id,
-  task: suggestion.payload,
+  task: { ...suggestion.payload, labelIds: labelsStillThere(suggestion, labels) },
 });
 
 /** The task dialog, filled in with the suggestion. */
-export const suggestionToTaskForm = (suggestion: TaskSuggestion): TaskFormValues => ({
+export const suggestionToTaskForm = (
+  suggestion: TaskSuggestion,
+  labels: Pick<Label, 'id'>[],
+): TaskFormValues => ({
   ...EMPTY_TASK,
   title: suggestion.payload.title,
   description: suggestion.payload.description ?? '',
   priority: suggestion.payload.priority,
   dueDate: suggestion.payload.dueDate ?? '',
+  labelIds: labelsStillThere(suggestion, labels),
 });
 
 /** "Help me taken maken": the organizer's list. */

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { MilaChatSource } from '@/api/generated/types.gen';
 import {
   answerMarkdown,
+  blockFeature,
+  blocksByMessage,
+  decidedLabel,
+  dropReason,
   isSourceLink,
   sourceHref,
   streamingText,
@@ -72,6 +76,7 @@ describe('a stored conversation, as chat messages', () => {
       status: 'done' as const,
       failureReason: null,
       createdAt: '2026-12-08T10:00:00.000Z',
+      proposals: [],
     };
     expect(
       toChatMessages([{ ...answer, id: 'q', role: 'user', content: 'Hallo' }, answer]),
@@ -87,5 +92,59 @@ describe('her answer while it streams', () => {
     expect(streamingText('Het bier [B1] kost')).toBe('Het bier kost');
     expect(streamingText('Het bier kost € 480 [B')).toBe('Het bier kost € 480');
     expect(streamingText('In [2025] niet')).toBe('In [2025] niet');
+  });
+});
+
+describe('proposal blocks', () => {
+  it('shows a block only for the features she starts from the chat', () => {
+    expect(blockFeature('shift_suggestions')).toBe('shift_suggestions');
+    expect(blockFeature('task_suggestions')).toBe('task_suggestions');
+    expect(blockFeature('allocation')).toBeNull();
+    expect(blockFeature('document_review')).toBeNull();
+  });
+
+  it('labels a decided proposal, and none while it is open', () => {
+    expect(decidedLabel('pending')).toBeNull();
+    expect(decidedLabel('accepted')).toBe('accepted');
+    expect(decidedLabel('rejected')).toBe('rejected');
+    expect(decidedLabel('dismissed_stale')).toBe('replaced');
+  });
+
+  it('takes each answer its blocks as the page loaded them', () => {
+    const block = {
+      run: {
+        id: 'r',
+        feature: 'budget_review' as const,
+        trigger: 'on_demand' as const,
+        status: 'queued' as const,
+        failureReason: null,
+        dropped: [],
+        createdAt: '2026-12-09T10:00:00.000Z',
+        finishedAt: null,
+      },
+      proposals: [],
+    };
+    const message = {
+      id: 'a',
+      role: 'assistant' as const,
+      content: 'Ik kijk je begroting na.',
+      sources: [],
+      status: 'done' as const,
+      failureReason: null,
+      createdAt: '2026-12-09T10:00:00.000Z',
+      proposals: [block],
+    };
+    const blocks = blocksByMessage([message, { ...message, id: 'b', proposals: [] }]);
+    expect(blocks.get('a')).toEqual([block]);
+    expect(blocks.get('b')).toEqual([]);
+    expect(blocks.get('c')).toBeUndefined();
+  });
+});
+
+describe('why a run left something out', () => {
+  it('is a reason the chat has words for, or "other"', () => {
+    expect(dropReason('exists')).toBe('exists');
+    expect(dropReason('outside_hours')).toBe('outside_hours');
+    expect(dropReason('something_new')).toBe('other');
   });
 });
