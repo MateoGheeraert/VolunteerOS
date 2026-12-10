@@ -4,11 +4,16 @@ import { and, asc, count, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-or
 import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import {
   activityLog,
+  aiRun,
+  aiSuggestion,
   budgetEntry,
   event,
   milaConversation,
   milaMessage,
+  milaMessageRun,
   task,
+  type AiRunRow,
+  type AiSuggestionRow,
   type EventStatus,
   type MilaConversationRow,
   type MilaMessageRow,
@@ -16,6 +21,14 @@ import {
 } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
 import { CHAT_LIMITS, staleBefore } from './chat-rules.js';
+
+/** A run an answer started, with what it proposes: a proposal block in the chat. */
+export interface ProposalBlockRow {
+  messageId: string;
+  run: AiRunRow;
+  /** Every proposal the run made that is still its own, whatever became of it. */
+  proposals: AiSuggestionRow[];
+}
 
 /** Whose conversation: an organizer's own, on one event of their organization. */
 export interface ConversationOwner {
@@ -142,6 +155,57 @@ export class MilaChatRepository {
       )
       .returning();
     return row as MilaMessageRow;
+  }
+
+  /** Ties a run to the answer that started it; once, also when she asks for the same run twice. */
+  async linkRun(message: MilaMessageRow, runId: string): Promise<void> {
+    await this.db
+      .insert(milaMessageRun)
+      .values({ messageId: message.id, runId, organizationId: message.organizationId })
+      .onConflictDoNothing();
+  }
+
+  /**
+   * The proposal blocks of some answers, in the order she started their runs. A proposal a later
+   * run made again belongs to that run's block (its `runId` moved); the document review's
+   * proposals never show in the chat.
+   */
+  async listProposalBlocks(
+    organizationId: string,
+    messageIds: readonly string[],
+  ): Promise<ProposalBlockRow[]> {
+    if (messageIds.length === 0) return [];
+    const links = await this.db
+      .select({ messageId: milaMessageRun.messageId, run: aiRun })
+      .from(milaMessageRun)
+      .innerJoin(aiRun, eq(aiRun.id, milaMessageRun.runId))
+      .where(
+        and(
+          eq(milaMessageRun.organizationId, organizationId),
+          eq(aiRun.organizationId, organizationId),
+          inArray(milaMessageRun.messageId, [...messageIds]),
+        ),
+      )
+      .orderBy(asc(milaMessageRun.createdAt));
+    if (links.length === 0) return [];
+    const proposals = await this.db
+      .select()
+      .from(aiSuggestion)
+      .where(
+        and(
+          eq(aiSuggestion.organizationId, organizationId),
+          inArray(
+            aiSuggestion.runId,
+            links.map((link) => link.run.id),
+          ),
+          ne(aiSuggestion.kind, 'document_proposal'),
+        ),
+      )
+      .orderBy(asc(aiSuggestion.createdAt), asc(aiSuggestion.title));
+    return links.map((link) => ({
+      ...link,
+      proposals: proposals.filter((proposal) => proposal.runId === link.run.id),
+    }));
   }
 
   /**

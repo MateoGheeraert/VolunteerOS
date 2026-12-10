@@ -41,6 +41,7 @@ export function editionChain<T extends Edition>(eventId: string, editions: reado
 }
 
 interface StoredMessage {
+  id: string;
   role: 'user' | 'assistant';
   content: string;
   status: 'answering' | 'done' | 'failed';
@@ -50,10 +51,12 @@ interface StoredMessage {
  * What the model sees of the conversation: its last answered questions and answers, oldest first
  * (a question she couldn't answer is left out with its failure). It starts with a question, never
  * with an answer whose question fell outside the window. Earlier markers are removed, as their
- * refs belonged to the tools of that turn.
+ * refs belonged to the tools of that turn. An answer that started runs is followed by one line per
+ * proposal block (`blocks`, by message id: proposalBlockLine), so she knows what became of them.
  */
 export function historyForModel(
   messages: readonly StoredMessage[],
+  blocks: ReadonlyMap<string, readonly string[]> = new Map(),
 ): { role: 'user' | 'assistant'; content: string }[] {
   const window = messages
     .filter((message, index) =>
@@ -66,7 +69,10 @@ export function historyForModel(
   const firstQuestion = window.findIndex((message) => message.role === 'user');
   return window
     .slice(firstQuestion === -1 ? window.length : firstQuestion)
-    .map(({ role, content }) => ({ role, content: stripMarkers(content) }));
+    .map(({ id, role, content }) => ({
+      role,
+      content: [stripMarkers(content), ...(blocks.get(id) ?? [])].join('\n\n'),
+    }));
 }
 
 /** What one model did in a turn, as far as deciding how the turn ends. */

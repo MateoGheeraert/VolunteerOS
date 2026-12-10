@@ -1,4 +1,10 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { tool, type Tool } from 'ai';
 import { z } from 'zod';
 import { EventAccessService, type EventAccess } from '../../authz/event-access.service.js';
@@ -12,8 +18,13 @@ import { PromotionService } from '../../features/promotion/promotion.service.js'
 import { SuppliersService } from '../../features/suppliers/suppliers.service.js';
 import { TasksService } from '../../features/tasks/tasks.service.js';
 import { UploadsService } from '../../features/uploads/uploads.service.js';
+import type { MilaMessageRow } from '../../db/schema/index.js';
+import { AiUsageService } from '../ai-usage.service.js';
+import type { QueuedFeature } from '../runs/feature-runner.js';
+import { AiRunsService } from '../runs/ai-runs.service.js';
+import { PROPOSAL_FEATURES, startOutcomeText, type StartOutcome } from './chat-proposals.js';
 import type { RefRegistry } from './chat-refs.js';
-import type { ChatTool } from './chat.types.js';
+import { PROPOSAL_TOOLS, type ChatTool, type ProposalTool } from './chat.types.js';
 import {
   formatActivity,
   formatBudget,
@@ -27,13 +38,22 @@ import {
   type EditionLine,
 } from './chat-tool-format.js';
 import { MilaChatRepository } from './mila-chat.repository.js';
-import { CHAT_TOOL_DESCRIPTIONS, editionInput } from './mila-chat.prompt.js';
+import {
+  CHAT_TOOL_DESCRIPTIONS,
+  editionInput,
+  proposalInput,
+  type ProposalInput,
+} from './mila-chat.prompt.js';
 
 /**
- * Mila's read tools for one turn. They run as the organizer: each edition is loaded through the
+ * Mila's tools for one turn. They run as the organizer: each edition is loaded through the
  * same access check as the API (another organization's event is never in the chain, and an event
  * the organizer may not read gives nothing), and the same services decide what they may see of
  * it. What reaches the model is decided in chat-tool-format.ts.
+ *
+ * Her proposal tools start a feature's run on the event of the chat, exactly as its button does
+ * (the chat needs the same 'manage' right), and tie it to her answer: its proposals show there as
+ * a proposal block. She never changes anything herself (docs/info.md §7.13).
  */
 @Injectable()
 export class MilaChatTools {
@@ -51,13 +71,21 @@ export class MilaChatTools {
     private readonly promotionRepository: PromotionRepository,
     private readonly uploads: UploadsService,
     private readonly chat: MilaChatRepository,
+    private readonly runs: AiRunsService,
+    private readonly usage: AiUsageService,
   ) {}
 
-  /** `editions`: the event of the chat first, then its previous editions, already registered. */
+  /**
+   * `access`: to the event of the chat, as checked by the controller. `editions`: that event
+   * first, then its previous editions, already registered. `answer`: her answer being written,
+   * which the runs she starts belong to.
+   */
   build(
     org: OrgContext,
+    access: EventAccess,
     editions: readonly EditionLine[],
     refs: RefRegistry,
+    answer: MilaMessageRow,
   ): Record<ChatTool, Tool> {
     const inChain = new Set(editions.map((edition) => edition.id));
     // Checked once per edition in a turn: her tools often read the same edition several times.
@@ -96,7 +124,22 @@ export class MilaChatTools {
         }
       };
 
+    const propose = (name: ProposalTool): Tool =>
+      tool({
+        description: CHAT_TOOL_DESCRIPTIONS[name],
+        inputSchema: proposalInput,
+        execute: async ({ request, only }: ProposalInput) => {
+          const feature = PROPOSAL_FEATURES[name];
+          const outcome = await this.start(org, access, answer, feature, request, only);
+          return startOutcomeText(outcome, feature);
+        },
+      });
+    const proposalTools = Object.fromEntries(
+      PROPOSAL_TOOLS.map((name) => [name, propose(name)]),
+    ) as Record<ProposalTool, Tool>;
+
     return {
+      ...proposalTools,
       list_editions: tool({
         description: CHAT_TOOL_DESCRIPTIONS.list_editions,
         inputSchema: z.object({}),
@@ -178,5 +221,32 @@ export class MilaChatTools {
         }),
       }),
     };
+  }
+
+  /**
+   * Starts a feature's run, or joins the one already busy with the same request, and ties it to
+   * her answer. Over the month's cap nothing starts (docs/info.md §7.13 "Usage").
+   */
+  private async start(
+    org: OrgContext,
+    access: EventAccess,
+    answer: MilaMessageRow,
+    feature: QueuedFeature,
+    request: string,
+    only: boolean,
+  ): Promise<StartOutcome> {
+    if (!(await this.usage.withinCap(org.organizationId, 'on_demand'))) return 'cap_reached';
+    try {
+      const run = await this.runs.request(org, access, feature, request || undefined, only);
+      await this.chat.linkRun(answer, run.id);
+      return 'started';
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        if (error.message.startsWith('run_busy')) return 'busy';
+        if (error.message.startsWith('unavailable')) return 'unavailable';
+      }
+      this.logger.warn(`${feature} from the chat failed: ${String(error)}`);
+      return 'failed';
+    }
   }
 }
