@@ -1,0 +1,1 @@
+ALTER TABLE "ai_run" ADD COLUMN "dropped" jsonb DEFAULT '[]'::jsonb NOT NULL;

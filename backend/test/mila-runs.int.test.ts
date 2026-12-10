@@ -203,6 +203,8 @@ describe('finishing a run', () => {
           description: null,
           priority: 'high',
           daysBeforeEvent: null,
+          dueDate: null,
+          labels: [],
           reason: 'Het is buiten.',
           cites: ['E'],
         },
@@ -263,6 +265,41 @@ describe('saving suggestions', () => {
     const payload = { title: 'Tent huren', description: null, priority: 'high', dueDate: null };
     expect(await repository.upsert(t.db, [{ ...row, payload }])).toBe(1);
     expect((await admin.get(url(''))).status).toBe(200);
+  });
+
+  it('replaces a still open one only when the organizer asks for it again, never an accepted one', async () => {
+    const run = await queued();
+    const repository = t.app.get(AiSuggestionsRepository);
+    const row = (priority: 'low' | 'high') => ({
+      organizationId: orgId,
+      eventId,
+      runId: run.id,
+      kind: 'task_suggestion' as const,
+      dedupKey: 'task:tent huren',
+      title: 'Tent huren',
+      explanation: 'Vorig jaar ook.',
+      citations: [],
+      payload: { title: 'Tent huren', description: null, priority, dueDate: null },
+    });
+    const priority = async () =>
+      (await t.db.select().from(aiSuggestion).where(eq(aiSuggestion.eventId, eventId)))[0]!
+        .payload as { priority: string };
+
+    await repository.upsert(t.db, [row('low')]);
+    // A run of her own leaves the open one as it is…
+    expect(await repository.upsert(t.db, [row('high')])).toBe(0);
+    expect(await priority()).toMatchObject({ priority: 'low' });
+    // …one answering the organizer's request replaces it.
+    expect(await repository.upsert(t.db, [row('high')], { refreshPending: true })).toBe(1);
+    expect(await priority()).toMatchObject({ priority: 'high' });
+
+    await t.db
+      .update(aiSuggestion)
+      .set({ status: 'accepted' })
+      .where(eq(aiSuggestion.eventId, eventId));
+    expect(
+      await repository.upsert(t.db, [row('low')], { refreshPending: true, reopenRejected: true }),
+    ).toBe(0);
   });
 });
 

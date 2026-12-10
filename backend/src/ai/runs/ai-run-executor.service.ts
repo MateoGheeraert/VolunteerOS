@@ -5,6 +5,7 @@ import type { Database, DbExecutor } from '../../db/database.js';
 import type { AiRunRow, EventRow } from '../../db/schema/index.js';
 import { isReadOnly } from '../../features/events/event-status.js';
 import { LiveUpdatesService } from '../../jobs/live-updates.service.js';
+import { toDroppedItems } from '../ai.types.js';
 import { AiClient } from '../ai-client.service.js';
 import { AiRunsService } from './ai-runs.service.js';
 import type { Ask, FeatureRunner, RunContext } from './feature-runner.js';
@@ -55,7 +56,10 @@ export class AiRunExecutor {
       const fresh = { ...context, event: await this.openEvent(tx, run) };
       const leftOut = await runner.persist(tx, fresh, loaded, output);
       const again = await runner.lookAgain?.(tx, fresh);
-      await this.runs.setStatus(tx, run, 'succeeded', produced);
+      await this.runs.setStatus(tx, run, 'succeeded', {
+        ...produced,
+        dropped: toDroppedItems(leftOut),
+      });
       if (again) {
         const { organizationId, eventId, feature } = run;
         await this.runs.enqueue({ organizationId, eventId, feature, ...again }, tx);
