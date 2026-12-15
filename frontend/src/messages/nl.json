@@ -1713,7 +1713,8 @@
         "propose_tasks": "{name} start voorstellen voor taken…",
         "propose_teams_and_shifts": "{name} start voorstellen voor teams en shiften…",
         "review_budget": "{name} gaat de begroting nakijken…",
-        "propose_promotion": "{name} start voorstellen voor de promotie…"
+        "propose_promotion": "{name} start voorstellen voor de promotie…",
+        "propose_changes": "{name} zet wijzigingen klaar…"
       },
       "sources": "Bronnen",
       "stop": "Stoppen",
@@ -1723,7 +1724,8 @@
           "task_suggestions": "Voorstellen voor taken",
           "shift_suggestions": "Voorstellen voor teams en shiften",
           "budget_review": "Voorstellen voor de begroting",
-          "promotion_plan": "Voorstellen voor de promotie"
+          "promotion_plan": "Voorstellen voor de promotie",
+          "mila_chat": "Wijzigingen"
         },
         "busy": "{name} werkt eraan…",
         "none": "Geen nieuwe voorstellen deze keer.",
@@ -1736,7 +1738,23 @@
         "status": {
           "accepted": "Toegevoegd",
           "rejected": "Niet nodig",
-          "replaced": "Vervangen"
+          "replaced": "Vervangen",
+          "outdated": "Verouderd"
+        },
+        "changes": {
+          "applyAll": "Alles wijzigen",
+          "applyAllSkipsDeletes": "Verwijderingen beslis je één voor één.",
+          "delete": "Verwijderen",
+          "showPrevious": "Toon vorige",
+          "outdated": "Verouderd: {fields} intussen gewijzigd. Vraag het opnieuw als het nog moet.",
+          "outdatedGone": "Verouderd: het item bestaat niet meer.",
+          "outdatedToast": "Niet gewijzigd: het item was intussen veranderd.",
+          "openItem": "Naar het item",
+          "done": {
+            "update": "Gewijzigd",
+            "delete": "Verwijderd",
+            "create": "Toegevoegd"
+          }
         },
         "decideOnPage": "Aanvullen op de pagina",
         "skip": "Overslaan",

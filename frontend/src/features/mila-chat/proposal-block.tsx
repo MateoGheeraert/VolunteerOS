@@ -40,6 +40,7 @@ import {
 } from '@/server/ai/actions';
 import { acceptShiftChanges, acceptTeamSuggestions } from '@/server/ai/planning-actions';
 import { acceptPromoActionsAsIs } from '@/server/promotion/actions';
+import { ChangeBlock } from './change-block';
 import { blockFeature, blockPage, decidedLabel, dropReason } from './chat-view';
 import { ProposalDetails } from './proposal-details';
 
@@ -62,6 +63,8 @@ export function ProposalBlock({
 }) {
   const t = useTranslations('mila.chat.proposals');
   const feature = blockFeature(block.run.feature);
+  // The changes she proposed herself in that answer (card 152).
+  if (block.run.feature === 'mila_chat') return <ChangeBlock eventId={eventId} block={block} />;
   if (!feature) return null;
   const page = `/events/${eventId}/${blockPage[feature]}?${MILA_PROPOSALS_QUERY}`;
 

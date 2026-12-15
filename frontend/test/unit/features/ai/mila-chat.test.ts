@@ -4,8 +4,11 @@ import {
   answerMarkdown,
   blockFeature,
   blocksByMessage,
+  changeHref,
+  changeStatus,
   decidedLabel,
   dropReason,
+  isLongText,
   isSourceLink,
   sourceHref,
   streamingText,
@@ -146,5 +149,38 @@ describe('why a run left something out', () => {
     expect(dropReason('exists')).toBe('exists');
     expect(dropReason('outside_hours')).toBe('outside_hours');
     expect(dropReason('something_new')).toBe('other');
+  });
+});
+
+describe('her changes (card 152)', () => {
+  const change = {
+    op: 'update' as const,
+    itemType: 'task' as const,
+    itemId: 'task-1',
+    itemName: 'Tent huren',
+    changes: [],
+    notes: [],
+  };
+
+  it('calls a change closed because the item moved on outdated', () => {
+    expect(changeStatus('dismissed_stale')).toBe('outdated');
+    expect(changeStatus('accepted')).toBe('accepted');
+    expect(changeStatus('pending')).toBeNull();
+  });
+
+  it('opens the item the change is about', () => {
+    expect(changeHref('ev', change)).toBe('/events/ev/tasks?task=task-1');
+    expect(changeHref('ev', { ...change, itemType: 'supplier', itemId: null, op: 'create' })).toBe(
+      '/suppliers',
+    );
+    expect(changeHref('ev', { ...change, itemType: 'label' })).toBe('/events/ev/tasks');
+  });
+
+  it('shows long text as the new version, short values as old → new', () => {
+    const field = { field: 'dueDate', label: 'Deadline', from: null, to: null };
+    expect(isLongText({ ...field, fromText: 'za 12 dec 2026', toText: 'za 19 dec 2026' })).toBe(
+      false,
+    );
+    expect(isLongText({ ...field, fromText: '—', toText: 'Eerste lijn\nTweede lijn' })).toBe(true);
   });
 });

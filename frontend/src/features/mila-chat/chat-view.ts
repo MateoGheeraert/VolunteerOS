@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai';
 import type {
+  AiItemChangePayload,
   AiRun,
   AiSuggestion,
   MilaChatData,
@@ -25,6 +26,9 @@ export function sourceHref(source: MilaChatSource): string {
     // Files are a list without a view per file, and the activity has no page of its own.
     case 'upload':
       return `${event}/files`;
+    // Labels have no page of their own: they show on the tasks.
+    case 'label':
+      return `${event}/tasks`;
     case 'event':
     case 'activity':
       return event;
@@ -148,3 +152,50 @@ export type DropReason = (typeof DROP_REASONS)[number] | 'other';
 /** A run's reason as one the chat can say; `other` for one it doesn't know. */
 export const dropReason = (reason: string): DropReason =>
   (DROP_REASONS as readonly string[]).includes(reason) ? (reason as DropReason) : 'other';
+
+/** What became of one of her changes, for its badge; null while it is open. */
+export function changeStatus(
+  status: AiSuggestion['status'],
+): 'accepted' | 'rejected' | 'outdated' | null {
+  switch (status) {
+    case 'pending':
+      return null;
+    case 'accepted':
+      return 'accepted';
+    case 'rejected':
+      return 'rejected';
+    // A change is closed when its item moved on in the meantime (docs/info.md §7.13).
+    case 'dismissed_stale':
+      return 'outdated';
+  }
+}
+
+/** Where the item of a change stands; null for one that has no page to open. */
+export function changeHref(eventId: string, change: AiItemChangePayload): string | null {
+  const event = `/events/${eventId}`;
+  const id = change.itemId;
+  switch (change.itemType) {
+    case 'event':
+      return event;
+    case 'task':
+      return id ? `${event}/tasks?task=${id}` : `${event}/tasks`;
+    case 'budget_entry':
+      return id ? `${event}/budget?entry=${id}` : `${event}/budget`;
+    case 'team':
+      return id ? `${event}/planning?team=${id}` : `${event}/planning`;
+    case 'shift':
+      return id ? `${event}/planning?shift=${id}` : `${event}/planning`;
+    case 'supplier':
+      return id ? `/suppliers/${id}` : '/suppliers';
+    case 'label':
+      return `${event}/tasks`;
+    case 'upload':
+      return `${event}/files`;
+  }
+}
+
+/** A field whose text is too long to show as old → new on one line. */
+export const isLongText = (field: AiItemChangePayload['changes'][number]): boolean =>
+  field.fromText.length + field.toText.length > 80 ||
+  field.fromText.includes('\n') ||
+  field.toText.includes('\n');
