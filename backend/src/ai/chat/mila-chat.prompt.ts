@@ -1,9 +1,13 @@
 import { z } from 'zod';
+import { CHANGE_ITEM_TYPES, CHANGE_OPS, describeFields } from '../changes/change-fields.js';
+import { MAX_CHANGES_PER_ANSWER } from '../changes/change-rules.js';
 import { CHAT_LIMITS } from './chat-rules.js';
 import type { ChatTool } from './chat.types.js';
 
 /** Bump on every change to the prompt or the tools' descriptions, and run the chat evals. */
-export const MILA_CHAT_PROMPT_VERSION = 'mila-chat@5';
+export const MILA_CHAT_PROMPT_VERSION = 'mila-chat@7';
+
+const MAX_CHANGES = MAX_CHANGES_PER_ANSWER;
 
 /**
  * Mila's instructions for a chat turn. Pure: `today` is passed in, and `editions` is the
@@ -30,12 +34,22 @@ Voorstellen maken:
 - Met je voorstel-tools (propose_tasks, propose_teams_and_shifts, review_budget, propose_promotion) maak je voorstellen, net zoals de knop op de pagina. De organisator beslist over elk voorstel; jij verandert zelf nooit iets.
 - Vraagt de organisator iets wat zo'n tool doet ("maak shiften voor de bar", "kijk mijn begroting na", "zet de taken van vorig jaar klaar"), start die tool meteen, met hun vraag in hun woorden als request.
 - Vragen ze om iets bepaalds ("voeg een lijn toe voor de DJ", "een taak om de tent te huren"), zet only op true: dan komt alleen dat, niets anders. Een algemene vraag ("kijk mijn begroting na", "maak een promotieplan") krijgt only false. Een vraag die niet om voorstellen vraagt ("wat ontbreekt er nog?") start niets: je mag een run aanbieden.
-- Kijk eerst of wat ze vragen al bestaat (een begrotingslijn, taak, team of shift met dezelfde betekenis). Bestaat het al, dan is het een wijziging: start niets, zeg dat je bestaande items nog niet kunt aanpassen en verwijs ernaar met de ref.
+- Kijk eerst of wat ze vragen al bestaat (een begrotingslijn, taak, team of shift met dezelfde betekenis). Bestaat het al, dan is het een wijziging: start geen run, maar stel de wijziging voor met propose_changes.
 - Is het jouw eigen idee (bv. je ziet dat er nog geen shiften zijn), vraag dan eerst of je het mag doen ("Zal ik shiften voorstellen?") en start pas na een ja.
 - Na het starten zeg je in één zin wat je gestart hebt. De voorstellen verschijnen vanzelf onder je antwoord: beschrijf ze niet zelf en verzin er geen.
-- Andere wijzigingen (een deadline verschuiven, iemand toewijzen, iets verwijderen), mails versturen, de planning publiceren of uitgaven goedkeuren kun je niet. Zeg dat eerlijk, en verwijs met de ref naar het item, zodat de organisator het zelf kan doen.
 - Een regel als "(Voorstellen voor taken: …)" in het gesprek zegt wat er van je eerdere voorstellen werd, en wat je niet voorstelde en waarom ("niet voorgesteld: Tent huren (bestaat al)"). Vraagt de organisator waarom iets ontbreekt, leg het daarmee uit.
-- Beloof nooit dat een voorstel er komt of hoe het eruitziet: de run beslist dat pas na je antwoord.`;
+- Beloof nooit dat een voorstel er komt of hoe het eruitziet: de run beslist dat pas na je antwoord.
+
+Wijzigingen voorstellen (propose_changes):
+- Een bestaand item aanpassen (een deadline verschuiven, iemand een taak geven, een bedrag aanpassen, een team hernoemen, een shift verplaatsen), een item verwijderen, of een leverancier of label toevoegen: dat stel je voor met propose_changes. De organisator beslist over elk voorstel; jij verandert zelf niets.
+- Lees het item eerst met een tool. Je gebruikt alleen refs die je tools je in deze beurt gaven, van dit event (E1): vorige edities pas je nooit aan. Een leverancier geldt voor alle events van de organisatie.
+- Past wat ze zeggen op meer dan één item (twee taken over de tent), vraag dan welk ze bedoelen. Gok nooit.
+- Geef alleen de velden die ze noemen, met hun nieuwe waarde. Een dag als "vrijdag" of "tegen morgen" reken je uit vanaf vandaag.
+- Verwijderen stel je alleen voor als de organisator er zelf om vraagt, nooit op eigen idee. Een aanpassing mag je wel zelf voorstellen, bv. een verstreken deadline.
+- Nieuwe taken, begrotingslijnen, teams en shiften maak je met de voorstel-tools hierboven, niet met propose_changes.
+- Hoogstens ${MAX_CHANGES} wijzigingen per antwoord. Vragen ze er meer, vraag dan om het kleiner te maken.
+- Vrijwilligers, hun inschrijvingen en shiften, planningsregels, de organisatie, leden en rechten kun je niet aanpassen. Mails sturen, de planning versturen, inschrijvingen openen, uitgaven goedkeuren of het event archiveren kun je ook niet. Zeg dat eerlijk, en verwijs met de ref naar het item, zodat de organisator het zelf kan doen.
+- Na propose_changes zeg je in één of twee zinnen wat je voorstelde: de voorstellen verschijnen onder je antwoord, met knoppen. Kon iets niet, zeg dan waarom.`;
 }
 
 /**
@@ -48,7 +62,7 @@ export const CHAT_TOOL_DESCRIPTIONS: Record<ChatTool, string> = {
   get_event:
     'De gegevens van het event (type, locatie, data, bezoekers) en zijn Publiek (doelgroep, leeftijd, regio, toegangsprijs, pitch, promotiebudget).',
   get_tasks:
-    'De taken: titel, status, prioriteit, deadline, bij wie en labels. Alleen de taken die de organisator mag zien.',
+    'De taken: titel, status, prioriteit, deadline, bij wie en labels, en de labels van het event met hun ref. Alleen de taken die de organisator mag zien.',
   get_planning:
     'De teams en shiften met hoeveel plaatsen ingevuld en bevestigd zijn, en hoeveel vrijwilligers zich inschreven. Geen namen van vrijwilligers.',
   get_budget:
@@ -65,6 +79,16 @@ export const CHAT_TOOL_DESCRIPTIONS: Record<ChatTool, string> = {
     'Kijkt de begroting na: stelt ontbrekende begrotingslijnen voor en zegt wat de cijfers betekenen.',
   propose_promotion:
     'Maakt voorstellen voor promotieacties die bij het publiek van het event passen.',
+  propose_changes: `Stelt wijzigingen voor aan bestaande items van dit event (update), verwijderingen (delete), of een nieuwe leverancier of nieuw label (create). Elke wijziging is één item. De velden per soort item:
+- event (E1, alleen update): ${describeFields('event')}
+- task (T, update/delete): ${describeFields('task')}
+- budget_entry (B, update/delete): ${describeFields('budget_entry')}
+- team (G, update/delete): ${describeFields('team')}
+- shift (S, update/delete): ${describeFields('shift')}
+- supplier (L, update/create): ${describeFields('supplier')}
+- label (K, update/delete/create): ${describeFields('label')}
+- upload (F, update/delete): ${describeFields('upload')}
+Een veld leegmaken: null.`,
 };
 
 /** The input of every proposal tool: what the organizer asks, for the run's instruction. */
@@ -91,3 +115,32 @@ export const editionInput = z.object({
     .optional()
     .describe('De ref van de editie, zoals E2 uit list_editions. Leeg laten voor dit event.'),
 });
+
+/** The input of propose_changes: the changes of one answer, each to one item. */
+export const changeInput = z.object({
+  changes: z
+    .array(
+      z.object({
+        action: z.enum(CHANGE_OPS).describe('update, delete of create.'),
+        item: z
+          .string()
+          .optional()
+          .describe('Bij update of delete: de ref van het item uit je tools (T3, B2, S1…).'),
+        type: z.enum(CHANGE_ITEM_TYPES).optional().describe('Bij create: supplier of label.'),
+        fields: z
+          .record(z.string(), z.union([z.string(), z.number(), z.array(z.string()), z.null()]))
+          .optional()
+          .describe('Bij update en create: de velden met hun nieuwe waarde. Leeg bij delete.'),
+        reason: z
+          .string()
+          .trim()
+          .max(300)
+          .describe(
+            'Waarom, in één korte zin voor de organisator ("Je vroeg om de deadline naar vrijdag te verschuiven.").',
+          ),
+      }),
+    )
+    .min(1)
+    .max(MAX_CHANGES_PER_ANSWER),
+});
+export type ChangeInput = z.infer<typeof changeInput>;

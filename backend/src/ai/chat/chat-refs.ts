@@ -10,6 +10,7 @@ const LETTERS: Record<ChatSourceType, string> = {
   supplier: 'L',
   upload: 'F',
   activity: 'A',
+  label: 'K',
 };
 
 /**

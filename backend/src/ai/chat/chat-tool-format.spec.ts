@@ -42,8 +42,16 @@ describe('formatTasks', () => {
       [
         '[T1] Tent huren · bezig · prioriteit hoog · deadline 2026-11-20 · bij An Peeters · labels: Logistiek',
         '[T2] Flyers bussen · te doen · prioriteit laag · geen deadline · niemand toegewezen',
+        'Labels van het event: Logistiek [K1]',
       ].join('\n'),
     );
+    expect(refs.get('K1')).toEqual({
+      ref: 'K1',
+      type: 'label',
+      id: 'l-log',
+      eventId: EVENT,
+      label: 'Logistiek',
+    });
     expect(refs.get('T1')).toEqual({
       ref: 'T1',
       type: 'task',

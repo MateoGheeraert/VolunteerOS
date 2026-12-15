@@ -16,6 +16,7 @@ export const chatSourceSchema = z.object({
     'supplier',
     'upload',
     'activity',
+    'label',
   ]),
   id: z.string(),
   eventId: z.string(),
@@ -48,8 +49,14 @@ export type ProposalTool = (typeof PROPOSAL_TOOLS)[number];
 export const isProposalTool = (name: string): name is ProposalTool =>
   (PROPOSAL_TOOLS as readonly string[]).includes(name);
 
+/**
+ * The tool with which she proposes changes to single items herself, inside the turn (card 152,
+ * docs/info.md §7.13 "Changing items"); no feature run.
+ */
+export const CHANGE_TOOL = 'propose_changes';
+
 /** All her tools by name: what the chat says she is doing while she uses one. */
-export const CHAT_TOOLS = [...READ_TOOLS, ...PROPOSAL_TOOLS] as const;
+export const CHAT_TOOLS = [...READ_TOOLS, ...PROPOSAL_TOOLS, CHANGE_TOOL] as const;
 export const chatToolSchema = z.enum(CHAT_TOOLS);
 export type ChatTool = z.infer<typeof chatToolSchema>;
 export const isChatTool = (name: string): name is ChatTool =>

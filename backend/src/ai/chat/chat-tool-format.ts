@@ -119,7 +119,7 @@ export function formatTasks(
   refs: RefRegistry,
   eventId: string,
 ): string {
-  return lines(
+  const taskLines = lines(
     tasks.map((task) => {
       const ref = refs.add({ type: 'task', id: task.id, eventId, label: task.title });
       const who =
@@ -142,6 +142,13 @@ export function formatTasks(
     }),
     'Geen taken.',
   );
+  // The event's labels under refs, so she can change or remove one (card 152).
+  const labelRefs = [...labelNames].map(
+    ([id, name]) => `${name} [${refs.add({ type: 'label', id, eventId, label: name })}]`,
+  );
+  return labelRefs.length > 0
+    ? `${taskLines}\nLabels van het event: ${labelRefs.join(', ')}`
+    : taskLines;
 }
 
 export interface PlanningDetails {

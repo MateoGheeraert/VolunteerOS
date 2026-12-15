@@ -3459,6 +3459,43 @@
         "tags": ["ai"]
       }
     },
+    "/api/events/{eventId}/ai/changes/{suggestionId}/accept": {
+      "post": {
+        "operationId": "MilaChangesController_accept",
+        "parameters": [
+          {
+            "name": "suggestionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptChangeResult"
+                }
+              }
+            }
+          }
+        },
+        "tags": ["ai"]
+      }
+    },
     "/api/events/{eventId}/promotion": {
       "get": {
         "operationId": "PromotionController_state",
@@ -7563,6 +7600,74 @@
               "answer"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "eventId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending", "accepted", "rejected", "dismissed_stale"]
+              },
+              "title": {
+                "type": "string"
+              },
+              "explanation": {
+                "type": "string"
+              },
+              "citations": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AiCitation"
+                }
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "seenAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["item_change"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/AiItemChangePayload"
+              },
+              "answer": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            },
+            "required": [
+              "id",
+              "eventId",
+              "status",
+              "title",
+              "explanation",
+              "citations",
+              "createdAt",
+              "seenAt",
+              "kind",
+              "payload",
+              "answer"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -8484,6 +8589,115 @@
           }
         },
         "required": ["applicationId", "missing", "reason"],
+        "additionalProperties": false
+      },
+      "AiItemChangePayload": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": ["update", "delete", "create"]
+          },
+          "itemType": {
+            "type": "string",
+            "enum": [
+              "event",
+              "task",
+              "budget_entry",
+              "team",
+              "shift",
+              "supplier",
+              "label",
+              "upload"
+            ]
+          },
+          "itemId": {
+            "nullable": true,
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "from": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [null]
+                    }
+                  ]
+                },
+                "to": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [null]
+                    }
+                  ]
+                },
+                "fromText": {
+                  "type": "string"
+                },
+                "toText": {
+                  "type": "string"
+                }
+              },
+              "required": ["field", "label", "from", "to", "fromText", "toText"],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outdated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["op", "itemType", "itemId", "itemName", "changes", "notes"],
         "additionalProperties": false
       },
       "AcceptEventUpdate": {
@@ -9870,7 +10084,8 @@
               "budget_entry",
               "supplier",
               "upload",
-              "activity"
+              "activity",
+              "label"
             ]
           },
           "id": {
@@ -9956,8 +10171,20 @@
           "propose_tasks",
           "propose_teams_and_shifts",
           "review_budget",
-          "propose_promotion"
+          "propose_promotion",
+          "propose_changes"
         ]
+      },
+      "AcceptChangeResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": ["applied", "outdated"]
+          }
+        },
+        "required": ["outcome"],
+        "additionalProperties": false
       },
       "PromotionState": {
         "type": "object",

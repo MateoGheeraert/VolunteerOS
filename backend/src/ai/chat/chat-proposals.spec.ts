@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { proposalBlockLine, startOutcomeText } from './chat-proposals.js';
 
 describe('proposalBlockLine', () => {
+  it('calls her own changes wijzigingen, and a closed one outdated', () => {
+    expect(
+      proposalBlockLine({
+        feature: 'mila_chat',
+        status: 'succeeded',
+        proposals: [
+          { kind: 'item_change', status: 'accepted' },
+          { kind: 'item_change', status: 'dismissed_stale' },
+        ],
+      }),
+    ).toBe('(Voorstellen voor wijzigingen: 2: 1 aanvaard, 1 verouderd)');
+  });
+
   it('counts what became of her proposals', () => {
     expect(
       proposalBlockLine({

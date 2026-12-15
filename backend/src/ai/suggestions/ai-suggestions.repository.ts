@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import type { Database, DbExecutor } from '../../db/database.js';
 import {
   aiMemory,
@@ -22,7 +22,10 @@ import { SUGGESTION_PAYLOADS } from '../ai.types.js';
 export class AiSuggestionsRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  /** The pending suggestions the event's pages show: those of a document review have their own. */
+  /**
+   * The pending suggestions the event's pages show: those of a document review have their own, and
+   * Mila's changes from the chat show only there (docs/info.md §7.13 "Changing items").
+   */
   listPending(eventId: string, db: DbExecutor = this.db): Promise<AiSuggestionRow[]> {
     return db
       .select()
@@ -31,7 +34,7 @@ export class AiSuggestionsRepository {
         and(
           eq(aiSuggestion.eventId, eventId),
           eq(aiSuggestion.status, 'pending'),
-          ne(aiSuggestion.kind, 'document_proposal'),
+          notInArray(aiSuggestion.kind, ['document_proposal', 'item_change']),
         ),
       )
       .orderBy(asc(aiSuggestion.createdAt), asc(aiSuggestion.title));
@@ -129,6 +132,15 @@ export class AiSuggestionsRepository {
       .update(aiSuggestion)
       .set({ payload: SUGGESTION_PAYLOADS[row.kind].parse(payload) })
       .where(eq(aiSuggestion.id, row.id));
+  }
+
+  /** How many suggestions a run holds, whatever became of them. */
+  async countForRun(runId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(aiSuggestion)
+      .where(eq(aiSuggestion.runId, runId));
+    return row?.n ?? 0;
   }
 
   async markSeen(eventId: string, suggestionIds: string[]): Promise<void> {

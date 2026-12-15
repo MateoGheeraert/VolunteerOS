@@ -27,6 +27,8 @@ const FEATURE_NAMES: Partial<Record<AiFeature, string>> = {
   shift_suggestions: 'teams en shiften',
   budget_review: 'de begroting',
   promotion_plan: 'de promotie',
+  // The changes she proposed herself in one answer (card 152).
+  mila_chat: 'wijzigingen',
 };
 const featureName = (feature: AiFeature) => FEATURE_NAMES[feature] ?? feature;
 
@@ -110,10 +112,13 @@ export function proposalBlockLine({
   if (status === 'queued' || status === 'running') return `(${prefix}: nog bezig)`;
   if (status === 'failed') return `(${prefix}: mislukt)`;
   const decidable = proposals.filter((proposal) => !INFORMATION_ONLY.includes(proposal.kind));
-  const counts = (Object.keys(STATUS_WORDS) as AiSuggestionStatus[])
+  // A change is closed when its item moved on, not replaced by a later run.
+  const words: Record<AiSuggestionStatus, string> =
+    feature === 'mila_chat' ? { ...STATUS_WORDS, dismissed_stale: 'verouderd' } : STATUS_WORDS;
+  const counts = (Object.keys(words) as AiSuggestionStatus[])
     .map((key) => [key, decidable.filter((proposal) => proposal.status === key).length] as const)
     .filter(([, n]) => n > 0)
-    .map(([key, n]) => `${n} ${STATUS_WORDS[key]}`);
+    .map(([key, n]) => `${n} ${words[key]}`);
   const made = decidable.length === 0 ? 'geen nieuwe' : `${decidable.length}: ${counts.join(', ')}`;
   if (dropped.length === 0) return `(${prefix}: ${made})`;
   const named = dropped
