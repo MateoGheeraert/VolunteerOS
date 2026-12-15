@@ -31,8 +31,12 @@ export class LabelsRepository {
       .orderBy(asc(sql`lower(${label.name})`));
   }
 
-  async find(eventId: string, labelId: string): Promise<LabelRow | undefined> {
-    const [row] = await this.db
+  async find(
+    eventId: string,
+    labelId: string,
+    db: DbExecutor = this.db,
+  ): Promise<LabelRow | undefined> {
+    const [row] = await db
       .select()
       .from(label)
       .where(and(eq(label.id, labelId), eq(label.eventId, eventId), notDeleted(label)))

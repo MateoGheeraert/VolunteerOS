@@ -12,7 +12,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity, type ActivityScope } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database, Transaction } from '../../db/database.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { UploadRow } from '../../db/schema/index.js';
 import { FileStorage } from '../../storage/file-storage.js';
 import { assertWritable } from '../events/event-status.js';
@@ -190,42 +190,66 @@ export class UploadsService {
     uploadId: string,
     input: RenameUploadInput,
   ): Promise<UploadDto> {
-    const viewer = viewerOf(org, access);
+    const view = await this.db.transaction((tx) =>
+      this.renameInTransaction(tx, org, access, uploadId, input),
+    );
+    return toUploadDto(viewerOf(org, access), view);
+  }
+
+  /**
+   * Renames the file in the caller's transaction (accepting one of Mila's edits). Returns the
+   * file's view with the renamed row; the same name writes nothing.
+   */
+  async renameInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    access: EventAccess,
+    uploadId: string,
+    input: RenameUploadInput,
+  ): Promise<UploadView> {
     assertWritable(access.event);
-    const view = await this.findChangeable(org, access, uploadId);
+    const view = await this.findChangeable(org, access, uploadId, tx);
     const current = view.upload;
     const error = fileError({ ...current, name: input.name });
     if (error) throw new BadRequestException(error);
-    if (input.name === current.name) return toUploadDto(viewer, view);
+    if (input.name === current.name) return view;
 
-    const row = await this.db.transaction(async (tx) => {
-      const renamed = await this.uploads.update(tx, uploadId, { name: input.name });
-      await recordActivity(tx, org, {
-        action: 'renamed',
-        entityType: 'upload',
-        entity: renamed,
-        before: current,
-        eventId: access.event.id,
-        values: UPLOAD_LOGGED_VALUES,
-      });
-      return renamed;
+    const renamed = await this.uploads.update(tx, uploadId, { name: input.name });
+    await recordActivity(tx, org, {
+      action: 'renamed',
+      entityType: 'upload',
+      entity: renamed,
+      before: current,
+      eventId: access.event.id,
+      values: UPLOAD_LOGGED_VALUES,
     });
-    return toUploadDto(viewer, { ...view, upload: row });
+    return { ...view, upload: renamed };
   }
 
-  /** Soft-deletes the file; the cleanup job removes it from storage after the retention period. */
   async remove(org: OrgContext, access: EventAccess, uploadId: string): Promise<void> {
+    await this.db.transaction((tx) => this.removeInTransaction(tx, org, access, uploadId));
+  }
+
+  /**
+   * Soft-deletes the file in the caller's transaction; the cleanup job removes it from storage
+   * after the retention period.
+   */
+  async removeInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    access: EventAccess,
+    uploadId: string,
+  ): Promise<UploadRow> {
     assertWritable(access.event);
-    await this.findChangeable(org, access, uploadId);
-    await this.db.transaction(async (tx) => {
-      const row = await this.uploads.update(tx, uploadId, { deletedAt: new Date() });
-      await recordActivity(tx, org, {
-        action: 'deleted',
-        entityType: 'upload',
-        entity: row,
-        eventId: access.event.id,
-      });
+    await this.findChangeable(org, access, uploadId, tx);
+    const row = await this.uploads.update(tx, uploadId, { deletedAt: new Date() });
+    await recordActivity(tx, org, {
+      action: 'deleted',
+      entityType: 'upload',
+      entity: row,
+      eventId: access.event.id,
     });
+    return row;
   }
 
   /** Works on archived events too: they are read-only, not hidden. */
@@ -319,11 +343,14 @@ export class UploadsService {
     access: EventAccess,
     uploadId: string,
     { readyOnly }: { readyOnly: boolean },
+    db: DbExecutor = this.db,
   ): Promise<UploadView> {
-    const [view] = await this.uploads.listViews(org.organizationId, access.event.id, {
-      uploadId,
-      readyOnly,
-    });
+    const [view] = await this.uploads.listViews(
+      org.organizationId,
+      access.event.id,
+      { uploadId, readyOnly },
+      db,
+    );
     if (!view || !canSeeUpload(viewerOf(org, access), ownerOf(view))) {
       throw new NotFoundException('File not found');
     }
@@ -334,8 +361,9 @@ export class UploadsService {
     org: OrgContext,
     access: EventAccess,
     uploadId: string,
+    db: DbExecutor = this.db,
   ): Promise<UploadView> {
-    const view = await this.findVisible(org, access, uploadId, { readyOnly: true });
+    const view = await this.findVisible(org, access, uploadId, { readyOnly: true }, db);
     if (!canChangeUpload(viewerOf(org, access), ownerOf(view), view.upload)) {
       throw new ForbiddenException();
     }

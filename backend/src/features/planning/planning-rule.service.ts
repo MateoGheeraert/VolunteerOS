@@ -8,7 +8,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { recordActivity, type ActivityScope } from '../../activity/activity-log.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database, DbExecutor } from '../../db/database.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import {
   planningRule,
   volunteer,
@@ -163,28 +163,42 @@ export class PlanningRuleService {
   }
 
   async remove(org: OrgContext, event: EventRow, ruleId: string): Promise<void> {
+    await this.db.transaction((tx) => this.removeInTransaction(tx, org, event, ruleId));
+  }
+
+  /** Soft-deletes the rule in the caller's transaction (accepting one of Mila's edits). */
+  async removeInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    event: EventRow,
+    ruleId: string,
+  ): Promise<PlanningRuleRow> {
     assertWritable(event);
-    const current = await this.find(org, event, ruleId);
-    await this.db.transaction(async (tx) => {
-      const [removed] = await tx
-        .update(planningRule)
-        .set({ deletedAt: new Date() })
-        .where(eq(planningRule.id, current.id))
-        .returning();
-      await recordActivity(tx, org, {
-        action: 'deleted',
-        entityType: 'planning_rule',
-        entity: removed!,
-        eventId: event.id,
-      });
+    const current = await this.find(org, event, ruleId, tx);
+    const [removed] = await tx
+      .update(planningRule)
+      .set({ deletedAt: new Date() })
+      .where(eq(planningRule.id, current.id))
+      .returning();
+    await recordActivity(tx, org, {
+      action: 'deleted',
+      entityType: 'planning_rule',
+      entity: removed!,
+      eventId: event.id,
     });
+    return removed!;
   }
 
   /** A rule the organizer may see on this event (see `list`). */
-  private async find(org: OrgContext, event: EventRow, ruleId: string): Promise<PlanningRuleRow> {
-    const applications = await this.planning.listApplications(event.id);
+  private async find(
+    org: OrgContext,
+    event: EventRow,
+    ruleId: string,
+    db: DbExecutor = this.db,
+  ): Promise<PlanningRuleRow> {
+    const applications = await this.planning.listApplications(event.id, db);
     const rows = await this.rulesFor(
-      this.db,
+      db,
       org.organizationId,
       event.id,
       applications.map((a) => a.volunteerId),

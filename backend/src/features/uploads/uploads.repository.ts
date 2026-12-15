@@ -48,8 +48,9 @@ export class UploadsRepository {
     organizationId: string,
     eventId: string,
     options: { uploadId?: string; taskId?: string; budgetEntryId?: string; readyOnly: boolean },
+    db: DbExecutor = this.db,
   ): Promise<UploadView[]> {
-    const rows = await this.db
+    const rows = await db
       .select({
         upload,
         uploaderName: user.name,

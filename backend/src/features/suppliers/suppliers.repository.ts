@@ -84,8 +84,12 @@ export class SuppliersRepository {
   }
 
   /** The supplier with this name, ignoring case. */
-  async findByName(organizationId: string, name: string): Promise<SupplierRow | undefined> {
-    const [row] = await this.db
+  async findByName(
+    organizationId: string,
+    name: string,
+    db: DbExecutor = this.db,
+  ): Promise<SupplierRow | undefined> {
+    const [row] = await db
       .select()
       .from(supplier)
       .where(
