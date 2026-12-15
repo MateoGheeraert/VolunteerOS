@@ -53,8 +53,8 @@ const stillPickable = (id: string | undefined, ids: ReadonlySet<string> | undefi
   id && (!ids || ids.has(id)) ? id : null;
 
 /**
- * The budget line form, filled in with Mila's line: her estimate (never an actual amount), the
- * labels that still exist, the supplier and the task.
+ * The budget line form, filled in with Mila's line: her estimate, the actual amount only when the
+ * organizer wrote it in their request, the labels that still exist, the supplier and the task.
  */
 export const budgetLineToForm = (
   suggestion: BudgetLineSuggestion,
@@ -67,7 +67,7 @@ export const budgetLineToForm = (
     type: payload.type,
     title: payload.title,
     estimated: centsToInput(payload.estimate?.cents ?? null),
-    actual: '',
+    actual: centsToInput(payload.actualCents ?? null),
     notes: '',
     taskId: stillPickable(payload.task?.id, pickable?.taskIds) ?? '',
     supplierId: stillPickable(payload.supplier?.id, pickable?.supplierIds) ?? '',
@@ -77,21 +77,24 @@ export const budgetLineToForm = (
 
 export type AcceptBudgetLineAsIs = AcceptBudgetLines['items'][number];
 
-/** A line with an estimate, as proposed; null for one without (it goes through the form). */
+/** A line with an amount, as proposed; null for one without (it goes through the form). */
 export function budgetLineAsIsItem(
   suggestion: BudgetLineSuggestion,
   labels: Pick<Label, 'id'>[],
   pickable?: PickableNow,
 ): AcceptBudgetLineAsIs | null {
   const { payload } = suggestion;
-  if (!payload.estimate) return null;
+  const estimatedCents = payload.estimate?.cents ?? null;
+  const actualCents = payload.actualCents ?? null;
+  if (estimatedCents === null && actualCents === null) return null;
   const existing = new Set(labels.map((label) => label.id));
   return {
     suggestionId: suggestion.id,
     entry: {
       type: payload.type,
       title: payload.title,
-      estimatedCents: payload.estimate.cents,
+      estimatedCents,
+      actualCents,
       labelIds: payload.labelIds.filter((id) => existing.has(id)),
       supplierId: stillPickable(payload.supplier?.id, pickable?.supplierIds),
       taskId: stillPickable(payload.task?.id, pickable?.taskIds),

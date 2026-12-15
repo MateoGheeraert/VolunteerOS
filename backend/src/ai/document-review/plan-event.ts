@@ -5,7 +5,7 @@ import type {
   DocumentProposalPayload,
   EventProposalField,
 } from '../ai.types.js';
-import { amountsIn } from './document-amounts.js';
+import { amountsIn } from '../shared/amounts.js';
 import type { SourceRef } from './document-review.context.js';
 import type { EventAreaOutput } from './document-review.output-schema.js';
 import {

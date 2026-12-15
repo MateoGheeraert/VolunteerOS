@@ -16,8 +16,9 @@ export class TaskSuggestionsService {
     private readonly tasks: TasksService,
   ) {}
 
-  request(org: OrgContext, access: EventAccess): Promise<AiRunDto> {
-    return this.runs.request(org, access, 'task_suggestions');
+  /** `instruction`: what she should take into account; empty, she decides. */
+  request(org: OrgContext, access: EventAccess, instruction?: string): Promise<AiRunDto> {
+    return this.runs.request(org, access, 'task_suggestions', instruction);
   }
 
   /** Creates the tasks as edited in the dialog. */

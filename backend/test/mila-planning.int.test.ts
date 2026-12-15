@@ -417,6 +417,7 @@ describe('"Stel teams en shiften voor"', () => {
           start: null,
           end: null,
           capacity: 4,
+          meetingPoint: null,
           reason: '800 bezoekers.',
           cites: ['E'],
         },
@@ -484,6 +485,7 @@ describe('"Stel teams en shiften voor"', () => {
       start: null,
       end: null,
       capacity: 5,
+      meetingPoint: null,
       reason: '800 bezoekers.',
       cites: ['E'],
     });
@@ -543,6 +545,7 @@ describe('"Stel teams en shiften voor"', () => {
       start: null,
       end: null,
       capacity: 5,
+      meetingPoint: null,
       reason: '800 bezoekers.',
       cites: ['E'],
     });
@@ -594,10 +597,10 @@ describe('"Stel teams en shiften voor"', () => {
   it('records which prompt variant ran: with or without the organizer request', async () => {
     answers.shifts = { newTeams: [], changes: [] };
     expect(await runMila('shift_suggestions')).toMatchObject({
-      promptVersion: 'shift-suggestions@2',
+      promptVersion: 'shift-suggestions@3',
     });
     expect(await runMila('shift_suggestions', 'Twee shiften afwas')).toMatchObject({
-      promptVersion: 'shift-suggestions@2+request',
+      promptVersion: 'shift-suggestions@3+request',
     });
   });
 });

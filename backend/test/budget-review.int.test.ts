@@ -105,6 +105,9 @@ beforeEach(async () => {
     checklist: [],
     lines: [
       {
+        labels: [],
+        estimatedEuros: null,
+        actualEuros: null,
         type: 'expense',
         title: 'Glühwein en drank',
         origin: 'previous_edition',
@@ -114,6 +117,9 @@ beforeEach(async () => {
         cites: ['P1'],
       },
       {
+        labels: [],
+        estimatedEuros: null,
+        actualEuros: null,
         type: 'expense',
         title: 'Springkasteel',
         origin: 'task',
@@ -123,6 +129,9 @@ beforeEach(async () => {
         cites: ['T1'],
       },
       {
+        labels: [],
+        estimatedEuros: null,
+        actualEuros: null,
         type: 'expense',
         title: 'Unisono',
         origin: 'checklist',
@@ -133,6 +142,9 @@ beforeEach(async () => {
       },
       // Already in the budget: dropped by the planner.
       {
+        labels: [],
+        estimatedEuros: null,
+        actualEuros: null,
         type: 'expense',
         title: 'Tenten huren',
         origin: 'typical',
@@ -179,7 +191,7 @@ async function pending() {
 describe('budget review', () => {
   it('proposes missing lines with backed estimates and an insight', async () => {
     const run = await runReview();
-    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'budget-review@2' });
+    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'budget-review@4' });
 
     const suggestions = await pending();
     const lines = suggestions.filter((s) => s.kind === 'budget_line');
@@ -229,7 +241,7 @@ describe('budget review', () => {
 
   it('records the request variant of the prompt when the organizer said something', async () => {
     const run = await runReview('De zaal is gratis dit jaar');
-    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'budget-review@2+request' });
+    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'budget-review@4+request' });
   });
 
   it('adds accepted lines through the budget, with the suggestion as their source', async () => {
@@ -308,6 +320,9 @@ describe('budget review', () => {
     modelOutput = {
       ...modelOutput,
       lines: Array.from({ length: MAX_BUDGET_LINES + 10 }, (_, index) => ({
+        labels: [],
+        estimatedEuros: null,
+        actualEuros: null,
         type: 'expense' as const,
         title: `Post ${index}`,
         origin: 'typical' as const,

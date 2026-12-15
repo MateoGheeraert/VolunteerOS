@@ -104,12 +104,15 @@ export class ShiftSuggestionsRunner implements FeatureRunner<
       teamRefs,
       shiftRefs,
     });
-    await this.suggestions.dismissPending(tx, event.id, PLANNING_CARD_KINDS);
+    // Asked from the chat for only this: the board's other open cards stay as they are.
+    if (!run.onlyRequest) {
+      await this.suggestions.dismissPending(tx, event.id, PLANNING_CARD_KINDS);
+    }
     await this.suggestions.upsert(
       tx,
       plan.cards.map((card) => ({ ...card, ...owner })),
       // Asked for in so many words ("twee shiften afwas"): back, even if rejected before.
-      { reopenRejected: Boolean(run.instruction) },
+      { reopenRejected: Boolean(run.instruction), refreshPending: Boolean(run.instruction) },
     );
     // The teams and shifts the model saw may have changed during its call.
     await this.board.closeStaleCards(tx, event.id);

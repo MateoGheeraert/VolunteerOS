@@ -24,8 +24,8 @@ export const chatSourceSchema = z.object({
 export type ChatSource = z.infer<typeof chatSourceSchema>;
 export type ChatSourceType = ChatSource['type'];
 
-/** Mila's read tools by name: what the chat says she is reading while she uses one. */
-export const CHAT_TOOLS = [
+/** Mila's read tools by name. */
+export const READ_TOOLS = [
   'list_editions',
   'get_event',
   'get_tasks',
@@ -36,6 +36,20 @@ export const CHAT_TOOLS = [
   'get_files',
   'get_activity',
 ] as const;
+
+/** The tools that start a feature's run, whose proposals show in the chat (card 145). */
+export const PROPOSAL_TOOLS = [
+  'propose_tasks',
+  'propose_teams_and_shifts',
+  'review_budget',
+  'propose_promotion',
+] as const;
+export type ProposalTool = (typeof PROPOSAL_TOOLS)[number];
+export const isProposalTool = (name: string): name is ProposalTool =>
+  (PROPOSAL_TOOLS as readonly string[]).includes(name);
+
+/** All her tools by name: what the chat says she is doing while she uses one. */
+export const CHAT_TOOLS = [...READ_TOOLS, ...PROPOSAL_TOOLS] as const;
 export const chatToolSchema = z.enum(CHAT_TOOLS);
 export type ChatTool = z.infer<typeof chatToolSchema>;
 export const isChatTool = (name: string): name is ChatTool =>

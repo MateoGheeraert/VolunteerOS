@@ -1,7 +1,7 @@
 import { AI_EVENT_FIELDS } from '../ai.types.js';
 import { buildBudgetReviewContext } from '../budget-review/budget-review.context.js';
 import { budgetReviewOutputSchema } from '../budget-review/budget-review.output-schema.js';
-import { planBudgetReview } from '../budget-review/budget-review.plan.js';
+import { onlyAsked, planBudgetReview } from '../budget-review/budget-review.plan.js';
 import {
   BUDGET_REVIEW_PROMPT_VERSION,
   budgetReviewPrompt,
@@ -24,7 +24,7 @@ import {
 } from '../document-review/document-review.prompt.js';
 import { buildPromotionPlanContext } from '../promotion-plan/promotion-plan.context.js';
 import { promotionPlanOutputSchema } from '../promotion-plan/promotion-plan.output-schema.js';
-import { planPromotionActions } from '../promotion-plan/promotion-plan.plan.js';
+import { onlyAskedActions, planPromotionActions } from '../promotion-plan/promotion-plan.plan.js';
 import {
   PROMOTION_PLAN_PROMPT_VERSION,
   promotionPlanPrompt,
@@ -60,7 +60,7 @@ import { taskSuggestionOutputSchema } from '../task-suggestions/task-suggestions
 import { planTaskSuggestions } from '../task-suggestions/task-suggestions.plan.js';
 import {
   TASK_SUGGESTIONS_PROMPT_VERSION,
-  TASK_SUGGESTIONS_SYSTEM,
+  taskSuggestionsPrompt,
 } from '../task-suggestions/task-suggestions.prompt.js';
 import { BUDGET_REVIEW_CASES } from './budget-review.fixtures.js';
 import { DOCUMENT_REVIEW_CASES } from './document-review.fixtures.js';
@@ -169,7 +169,7 @@ const taskSuggestions = (evals: EvalHarness) =>
         name,
         checks,
         schema: taskSuggestionOutputSchema,
-        system: TASK_SUGGESTIONS_SYSTEM,
+        system: taskSuggestionsPrompt(Boolean(input.instruction)).system,
         prompt,
         plan: (output) =>
           planTaskSuggestions(output, refs, {
@@ -180,11 +180,19 @@ const taskSuggestions = (evals: EvalHarness) =>
             openQuestionCount: 0,
             openTaskKeys: new Set(),
             existingMemoryContents: input.memories.map((memory) => memory.content),
+            // The label's name as its id, so the eval shows which she picked.
+            labelIdsByName: new Map((input.labels ?? []).map((name) => [name.toLowerCase(), name])),
           }),
         show: (plan) => [
           `tasks: ${plan.suggestions
             .filter((s) => s.kind === 'task_suggestion')
-            .map((s) => s.title)
+            .map((s) => {
+              const { dueDate, labelIds = [] } = s.payload as {
+                dueDate: string | null;
+                labelIds?: string[];
+              };
+              return `${s.title} (${dueDate ?? 'no date'}${labelIds.length ? `, ${labelIds.join('/')}` : ''})`;
+            })
             .join(' | ')}`,
           ...showDropped(plan.dropped),
         ],
@@ -227,9 +235,14 @@ async function promotionPlans(evals: EvalHarness): Promise<void> {
           pass: (plan: Parameters<typeof pass>[0]) => pass(plan, state),
         })),
         schema: promotionPlanOutputSchema,
-        system: promotionPlanPrompt(Boolean(input.instruction)).system,
+        system: promotionPlanPrompt(Boolean(input.instruction), testCase.onlyRequest).system,
         prompt,
-        plan: (output) => planPromotionActions(output, refs, catalogRefs, state),
+        plan: (output) => {
+          const plan = planPromotionActions(output, refs, catalogRefs, state);
+          return testCase.onlyRequest
+            ? { ...plan, suggestions: onlyAskedActions(plan.suggestions) }
+            : plan;
+        },
         show: (plan) => [
           ...plan.suggestions.map(({ title, payload }) => {
             const { catalogKey, weeksBefore, estimatedCostCents } = payload;
@@ -334,18 +347,19 @@ const budgetReviews = (evals: EvalHarness) =>
   evals.run(
     'budget_review',
     BUDGET_REVIEW_PROMPT_VERSION,
-    BUDGET_REVIEW_CASES.map(({ name, input, checks }) => {
+    BUDGET_REVIEW_CASES.map(({ name, input, checks, onlyRequest = false }) => {
       const { prompt, refs, records, insight } = buildBudgetReviewContext(input);
       return evalCase({
         name,
         checks,
         schema: budgetReviewOutputSchema,
-        system: budgetReviewPrompt(Boolean(input.instruction)).system,
+        system: budgetReviewPrompt(Boolean(input.instruction), onlyRequest).system,
         prompt,
         plan: (output) =>
-          planBudgetReview(output, refs, records, insight, {
+          planBudgetReview(onlyRequest ? onlyAsked(output) : output, refs, records, insight, {
             existingTitles: input.currentLines.map((line) => line.title),
-            labelIdsByName: new Map(),
+            request: input.instruction ?? null,
+            labelIdsByName: new Map((input.labels ?? []).map((name) => [name.toLowerCase(), name])),
             previousEditionName: input.previousEdition?.name ?? null,
             previousAttendance: input.previousEdition?.actualAttendance ?? null,
             expectedAttendance: input.event.expectedAttendance,
@@ -353,8 +367,12 @@ const budgetReviews = (evals: EvalHarness) =>
         show: (plan) => [
           ...plan.lines.map(({ title, payload }) => {
             const { estimate } = payload;
-            const amount = estimate ? `${estimate.basis} ${estimate.cents / 100}` : 'no amount';
-            return `- ${payload.type} ${title} (${payload.origin}, ${amount})`;
+            const amount =
+              (estimate ? `${estimate.basis} ${estimate.cents / 100}` : 'no amount') +
+              (payload.actualCents ? `, actual ${payload.actualCents / 100}` : '');
+            const labels =
+              payload.labelIds.length > 0 ? `, labels ${payload.labelIds.join('/')}` : '';
+            return `- ${payload.type} ${title} (${payload.origin}, ${amount}${labels})`;
           }),
           `insight: ${plan.insight.title} ${plan.insight.explanation}`,
           ...showDropped(plan.dropped),

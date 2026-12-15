@@ -22,10 +22,8 @@ import {
   staleSuggestionKeys,
   type PlanState,
 } from './task-suggestions.plan.js';
-import {
-  TASK_SUGGESTIONS_PROMPT_VERSION,
-  TASK_SUGGESTIONS_SYSTEM,
-} from './task-suggestions.prompt.js';
+import { labelIdsByName, listEventLabels } from '../shared/event-labels.js';
+import { taskSuggestionsPrompt } from './task-suggestions.prompt.js';
 
 interface Loaded extends TaskSuggestionContext {
   memories: AiMemoryRow[];
@@ -52,11 +50,12 @@ export class TaskSuggestionsRunner implements FeatureRunner<Loaded, TaskSuggesti
         event.id,
       );
     }
-    const [currentTasks, previousTasks, memories, earlier] = await Promise.all([
+    const [currentTasks, previousTasks, memories, earlier, labels] = await Promise.all([
       this.listTasks(event.id),
       previousEdition ? this.listTasks(previousEdition.id) : Promise.resolve([]),
       this.suggestions.listMemoriesFor(run.organizationId, event.id),
       this.suggestions.listForEvent(event.id, ['task_suggestion', 'question', 'update_event']),
+      listEventLabels(this.db, event.id),
     ]);
     const context = buildTaskSuggestionContext({
       language: OUTPUT_LANGUAGE,
@@ -88,22 +87,23 @@ export class TaskSuggestionsRunner implements FeatureRunner<Loaded, TaskSuggesti
       earlierSuggestions: earlier
         .filter((row) => row.kind === 'task_suggestion')
         .map((row) => ({ title: row.title, status: row.status })),
+      instruction: run.instruction,
+      labels: labels.map((row) => row.name),
     });
     return { ...context, memories };
   }
 
-  generate(ask: Ask, { prompt }: Loaded): Promise<TaskSuggestionOutput> {
+  generate(ask: Ask, { prompt }: Loaded, { run }: RunContext): Promise<TaskSuggestionOutput> {
     return ask({
-      promptVersion: TASK_SUGGESTIONS_PROMPT_VERSION,
+      ...taskSuggestionsPrompt(Boolean(run.instruction)),
       schema: taskSuggestionOutputSchema,
-      system: TASK_SUGGESTIONS_SYSTEM,
       prompt,
     });
   }
 
   async persist(
     tx: Transaction,
-    { event, today, owner }: RunContext,
+    { run, event, today, owner }: RunContext,
     { refs, memories }: Loaded,
     output: TaskSuggestionOutput,
   ) {
@@ -134,13 +134,16 @@ export class TaskSuggestionsRunner implements FeatureRunner<Loaded, TaskSuggesti
           .map((row) => row.dedupKey),
       ),
       existingMemoryContents: memories.map((memory) => memory.content),
+      labelIdsByName: labelIdsByName(await listEventLabels(tx, event.id)),
     };
     const plan = planTaskSuggestions(output, refs, state);
 
     await this.suggestions.dismissStale(tx, event.id, [...stale]);
+    // A task turned down earlier may come back when the organizer asks for it.
     await this.suggestions.upsert(
       tx,
       plan.suggestions.map((suggestion) => ({ ...suggestion, ...owner })),
+      { reopenRejected: Boolean(run.instruction), refreshPending: Boolean(run.instruction) },
     );
     await this.suggestions.insertMemories(
       tx,

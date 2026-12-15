@@ -179,12 +179,17 @@ export class AiSuggestionsRepository {
    * Saves suggestions, each payload validated against its kind's schema. One row per event and
    * dedup key, ever: a key that was accepted, rejected or is still pending is skipped; one closed
    * as stale opens again with the new text, and one rejected too with `reopenRejected` (the
-   * organizer asked for it again in so many words).
+   * organizer asked for it again in so many words). With `refreshPending` (the rows answer what
+   * the organizer asks now), one still pending takes the new text too: "de bar van 18 tot 01 met
+   * 4" replaces the open Bar card rather than being ignored. Accepted ones are never touched.
    */
   async upsert(
     tx: DbExecutor,
     rows: NewAiSuggestionRow[],
-    { reopenRejected = false }: { reopenRejected?: boolean } = {},
+    {
+      reopenRejected = false,
+      refreshPending = false,
+    }: { reopenRejected?: boolean; refreshPending?: boolean } = {},
   ): Promise<number> {
     if (rows.length === 0) return 0;
     const saved = await tx
@@ -206,9 +211,11 @@ export class AiSuggestionsRepository {
           resolvedByUserId: null,
           createdAt: sql`now()`,
         },
-        setWhere: reopenRejected
-          ? inArray(aiSuggestion.status, ['dismissed_stale', 'rejected'])
-          : eq(aiSuggestion.status, 'dismissed_stale'),
+        setWhere: inArray(aiSuggestion.status, [
+          'dismissed_stale' as const,
+          ...(reopenRejected ? (['rejected'] as const) : []),
+          ...(refreshPending ? (['pending'] as const) : []),
+        ]),
       })
       .returning({ id: aiSuggestion.id });
     return saved.length;

@@ -285,6 +285,53 @@ export const SHIFT_SUGGESTION_CASES: ShiftEvalCase[] = [
       { name: 'no overlapping shifts within a team', pass: noOverlapWithinTeams },
     ],
   },
+  {
+    // From the chat: the meeting point they name was lost on an extra shift before.
+    name: 'Spaghetti dinner: an extra bar shift with its own meeting point',
+    input: {
+      language: 'nl-BE',
+      today: '2026-11-25',
+      event: {
+        id: id('e', 5),
+        name: 'Spaghettiavond 2027',
+        eventType: 'meal',
+        startsAt: local('2027-02-08', '18:00'),
+        endsAt: local('2027-02-08', '23:00'),
+        windowStartsAt: local('2027-02-08', '14:00'),
+        windowEndsAt: local('2027-02-09', '00:00'),
+        expectedAttendance: 250,
+        volunteerCount: 0,
+        shiftsPerVolunteer: 1,
+      },
+      previousEdition: null,
+      currentTeams: [
+        {
+          id: id('b', 5),
+          name: 'Bar',
+          description: null,
+          defaultMeetingPoint: 'Toog',
+          shifts: [shift(31, '2027-02-08', '18:00', '20:30', 2, 0)],
+        },
+      ],
+      earlierSuggestions: [],
+      instruction: 'Een extra barshift van 20:30 tot 23:00, verzamelen aan de achterdeur.',
+    },
+    checks: [
+      { name: 'cites only real records', pass: (plan) => unbacked(plan) === 0 },
+      {
+        name: 'one extra bar shift with the back door as meeting point',
+        pass: (plan) =>
+          plan.cards.length === 1 &&
+          plan.cards.some(
+            (c) =>
+              c.kind === 'shift_change' &&
+              'type' in c.payload &&
+              c.payload.type === 'add_shift' &&
+              /achterdeur/i.test(c.payload.meetingPoint ?? ''),
+          ),
+      },
+    ],
+  },
 ];
 
 const volunteers = [

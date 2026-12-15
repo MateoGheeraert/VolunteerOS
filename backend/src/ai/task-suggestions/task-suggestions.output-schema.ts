@@ -17,6 +17,15 @@ export const taskSuggestionOutputSchema = z.object({
         .int()
         .nullable()
         .describe('When the task should be done, in days before the event starts'),
+      dueDate: z
+        .string()
+        .nullable()
+        .describe(
+          'The exact due date the organizer named for this task in [R], as YYYY-MM-DD; else null',
+        ),
+      labels: z
+        .array(z.string())
+        .describe('Labels of this event that fit the task, by their exact name; [] when none'),
       reason: z.string().describe('Why this task, in one or two sentences'),
       cites: z.array(z.string()).describe('References of the records this is based on'),
     }),

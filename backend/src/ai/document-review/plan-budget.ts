@@ -2,7 +2,7 @@ import { MAX_BUDGET_CENTS } from '../../db/schema/index.js';
 import { createSupplierSchema } from '../../features/suppliers/suppliers.schemas.js';
 import type { DocumentProposalPayload } from '../ai.types.js';
 import { normalizeText } from '../shared/text.js';
-import { amountsIn } from './document-amounts.js';
+import { amountsIn } from '../shared/amounts.js';
 import type { SourceRef } from './document-review.context.js';
 import type { BudgetAreaOutput } from './document-review.output-schema.js';
 import {

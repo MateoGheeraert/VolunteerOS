@@ -4,8 +4,15 @@ import type { AiFeature } from '../../db/schema/index.js';
 import { RefRegistry, resolveMarkers } from '../chat/chat-refs.js';
 import { CHAT_LIMITS } from '../chat/chat-rules.js';
 import { formatEditions, type EditionLine } from '../chat/chat-tool-format.js';
-import { CHAT_TOOLS, type ChatSource, type ChatTool } from '../chat/chat.types.js';
-import { CHAT_TOOL_DESCRIPTIONS, editionInput, milaChatSystem } from '../chat/mila-chat.prompt.js';
+import { PROPOSAL_FEATURES, startOutcomeText } from '../chat/chat-proposals.js';
+import { CHAT_TOOLS, isProposalTool, type ChatSource, type ChatTool } from '../chat/chat.types.js';
+import {
+  CHAT_TOOL_DESCRIPTIONS,
+  editionInput,
+  milaChatSystem,
+  proposalInput,
+  type ProposalInput,
+} from '../chat/mila-chat.prompt.js';
 import { generateStructured, type StructuredPrompt } from '../generate-structured.js';
 import {
   costMillicents,
@@ -44,13 +51,17 @@ export interface ChatEvalAnswer {
   /** Refs she wrote that no tool returned (dropped from `text`). */
   unknownRefs: string[];
   sources: ChatSource[];
-  /** The tools she called, in order, with the edition she asked for. */
-  called: { tool: ChatTool; edition: string | undefined }[];
+  /**
+   * The tools she called, in order, with the edition she asked for, or for a proposal tool the
+   * request she passed on.
+   */
+  called: { tool: ChatTool; edition: string | undefined; request?: string; only?: boolean }[];
 }
 
 /**
  * A chat case: one question on a fixed event, what each read tool returns there, and what must
- * hold of her answer. A tool left out answers that there is nothing.
+ * hold of her answer. A read tool left out answers that there is nothing; a proposal tool left out
+ * answers that its run started.
  */
 export interface ChatEvalCase {
   name: string;
@@ -169,15 +180,27 @@ export class EvalHarness {
     const tools = Object.fromEntries(
       CHAT_TOOLS.map((name) => [
         name,
-        tool({
-          description: CHAT_TOOL_DESCRIPTIONS[name],
-          inputSchema: name === 'list_editions' ? z.object({}) : editionInput,
-          execute: async (input: { edition?: string | undefined }) => {
-            called.push({ tool: name, edition: input.edition });
-            if (name === 'list_editions') return editions;
-            return testCase.tools[name]?.(refs, input.edition) ?? 'Niets gevonden.';
-          },
-        }),
+        isProposalTool(name)
+          ? tool({
+              description: CHAT_TOOL_DESCRIPTIONS[name],
+              inputSchema: proposalInput,
+              execute: async ({ request, only }: ProposalInput) => {
+                called.push({ tool: name, edition: undefined, request, only });
+                return (
+                  testCase.tools[name]?.(refs, undefined) ??
+                  startOutcomeText('started', PROPOSAL_FEATURES[name])
+                );
+              },
+            })
+          : tool({
+              description: CHAT_TOOL_DESCRIPTIONS[name],
+              inputSchema: name === 'list_editions' ? z.object({}) : editionInput,
+              execute: async (input: { edition?: string | undefined }) => {
+                called.push({ tool: name, edition: input.edition });
+                if (name === 'list_editions') return editions;
+                return testCase.tools[name]?.(refs, input.edition) ?? 'Niets gevonden.';
+              },
+            }),
       ]),
     );
     let cost = 0;
@@ -210,7 +233,9 @@ export class EvalHarness {
         `${model} · ${testCase.name} · ${result.steps.length} steps · ${Date.now() - started} ms · ${(cost / 1000).toFixed(2)} ct`,
       );
       for (const check of results) this.log(`  ${check.ok ? '✓' : '✗'} ${check.name}`);
-      this.log(`  tools: ${called.map((c) => `${c.tool}(${c.edition ?? ''})`).join(', ')}`);
+      this.log(
+        `  tools: ${called.map((c) => `${c.tool}(${c.request ?? c.edition ?? ''}${c.only ? ', only' : ''})`).join(', ')}`,
+      );
       this.log(`  ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
     } catch (error) {
       this.failures++;

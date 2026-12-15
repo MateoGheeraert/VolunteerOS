@@ -182,6 +182,11 @@ export function SuggestedExtraShift({
       }
     >
       <MilaBadge className="self-start" />
+      {payload.meetingPoint && (
+        <p className="text-sm font-semibold text-muted-foreground">
+          {t('meetingPoint', { place: payload.meetingPoint })}
+        </p>
+      )}
       <p className="text-sm text-mila-ink">{suggestion.explanation}</p>
       <Citations citations={suggestion.citations} />
       <MilaDecisionButtons

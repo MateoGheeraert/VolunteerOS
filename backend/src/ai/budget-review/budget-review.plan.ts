@@ -4,7 +4,10 @@ import type {
   BudgetLinePayload,
   Citation,
 } from '../ai.types.js';
+import { MAX_BUDGET_CENTS } from '../../db/schema/budget.js';
+import { amountsIn } from '../shared/amounts.js';
 import { cleanRef, cleanRefs, resolveCites } from '../shared/cites.js';
+import { labelIdsFor } from '../shared/event-labels.js';
 import { normalizeText } from '../shared/text.js';
 import { coversItem } from './budget-checklist.js';
 import type { BudgetReviewRecords } from './budget-review.context.js';
@@ -15,6 +18,8 @@ import type { BudgetReviewOutput } from './budget-review.output-schema.js';
 export interface BudgetPlanState {
   /** Titles of the current budget lines. */
   existingTitles: string[];
+  /** What the organizer asked (`aiRun.instruction`): the only place amounts they wrote come from. */
+  request?: string | null;
   /** This event's labels: lower-cased name → id. */
   labelIdsByName: ReadonlyMap<string, string>;
   previousEditionName: string | null;
@@ -74,7 +79,9 @@ export const budgetLineKey = (title: string) => `budget_line:${normalizeText(tit
  *   budget) and duplicates are dropped.
  * - Amounts are computed here from the line's basis: a previous-edition line's actual amount
  *   (scaled by visitors when it grows with them) or a checklist item's richtprijs. A basis that
- *   is missing, unknown or doesn't fit leaves the line without an amount. Never an actual amount.
+ *   is missing, unknown or doesn't fit leaves the line without an amount.
+ * - Amounts the organizer wrote in their request beat that, on a line citing it, and only when
+ *   they really stand in their words. That is the only actual amount a line ever gets.
  */
 export function planBudgetReview(
   output: BudgetReviewOutput,
@@ -161,14 +168,21 @@ export function planBudgetReview(
     }
     const task = taskRecord ? { id: taskRecord.id, title: taskRecord.title } : null;
     const basisLine = estimate?.basis === 'previous_edition' ? previous : undefined;
-    const labelIds = (basisLine?.labels ?? []).flatMap((name) => {
-      const id = state.labelIdsByName.get(name.toLowerCase());
-      return id ? [id] : [];
-    });
+    // Last year's line's labels and the ones the model picked, if this event has them.
+    const labelIds = labelIdsFor(
+      [...(basisLine?.labels ?? []), ...item.labels],
+      state.labelIdsByName,
+    );
     const supplier =
       basisLine?.supplier && !basisLine.supplier.archived
         ? { id: basisLine.supplier.id, name: basisLine.supplier.name }
         : null;
+
+    // What the organizer wrote beats the records; last year's labels and supplier stay.
+    const written = fromRequest(item, state.request);
+    if (written.estimatedCents !== null) {
+      estimate = { basis: 'request', cents: written.estimatedCents };
+    }
 
     const payload: BudgetLinePayload = {
       type: item.type,
@@ -178,6 +192,7 @@ export function planBudgetReview(
       labelIds,
       supplier,
       task,
+      actualCents: written.actualCents,
     };
     lines.push({
       kind: 'budget_line',
@@ -226,8 +241,11 @@ function fromVerdicts(output: BudgetReviewOutput, records: BudgetReviewRecords):
       origin: 'previous_edition',
       amountRef: ref,
       taskRef: null,
+      estimatedEuros: null,
+      actualEuros: null,
       reason: verdict.reason,
       cites: [ref],
+      labels: verdict.labels,
     });
   }
   for (const verdict of output.checklist) {
@@ -241,8 +259,11 @@ function fromVerdicts(output: BudgetReviewOutput, records: BudgetReviewRecords):
       origin: 'checklist',
       amountRef: ref,
       taskRef: null,
+      estimatedEuros: null,
+      actualEuros: null,
       reason: verdict.reason,
       cites: [ref, 'E'],
+      labels: verdict.labels,
     });
   }
   return lines;
@@ -263,4 +284,36 @@ function originOf(
   if (cites.some((ref) => /^P\d+$/.test(ref))) return 'previous_edition';
   if (cites.includes('R')) return 'request';
   return estimate?.basis === 'richtprijs' ? 'checklist' : 'typical';
+}
+
+/**
+ * A review asked for "only what was asked" (`aiRun.onlyRequest`): only the lines that cite the
+ * request, none from the verdicts, which cite nothing. Then planned as any review, so amounts and
+ * the checks on them stay the server's.
+ */
+export const onlyAsked = (output: BudgetReviewOutput): BudgetReviewOutput => ({
+  ...output,
+  previousLines: [],
+  checklist: [],
+  lines: output.lines.filter((line) => line.cites.some((ref) => cleanRef(ref) === 'R')),
+});
+
+/**
+ * The amounts the organizer wrote for a line they asked for, in cents: each only when the line
+ * cites the request and the amount stands in it ("geraamd 8500, werkelijk 9.300"); else null.
+ */
+export function fromRequest(
+  item: Pick<OutputLine, 'cites' | 'estimatedEuros' | 'actualEuros'>,
+  request: string | null | undefined,
+): { estimatedCents: number | null; actualCents: number | null } {
+  if (!request || !item.cites.some((ref) => cleanRef(ref) === 'R')) {
+    return { estimatedCents: null, actualCents: null };
+  }
+  const written = amountsIn(request);
+  const found = (euros: number | null) => {
+    if (euros === null) return null;
+    const cents = Math.round(euros * 100);
+    return cents > 0 && cents <= MAX_BUDGET_CENTS && written.has(cents) ? cents : null;
+  };
+  return { estimatedCents: found(item.estimatedEuros), actualCents: found(item.actualEuros) };
 }

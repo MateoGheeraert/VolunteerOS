@@ -147,6 +147,7 @@ export class DocumentReviewRunner implements FeatureRunner<Loaded, DocumentRevie
       notTaken: plan.notTaken,
       leftOut: plan.leftOut,
     });
-    return plan.dropped;
+    // Everything it drops is uncited.
+    return plan.dropped.map((title) => ({ title, reason: 'unbacked' }));
   }
 }

@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MilaChat } from '@/features/mila-chat/mila-chat';
 import { getMilaConversation, getMilaState, listMilaConversations } from '@/server/ai/queries';
 import { getEvent } from '@/server/events/queries';
+import { listLabels } from '@/server/labels/queries';
 
 export const metadata: Metadata = { title: 'Mila' };
 
@@ -33,9 +34,10 @@ async function EventMila({
   const mila = await getMilaState(eventId);
   if (!mila) notFound();
 
-  const [conversations, event] = await Promise.all([
+  const [conversations, event, labels] = await Promise.all([
     listMilaConversations(eventId),
     getEvent(eventId),
+    listLabels(eventId),
   ]);
   // A deleted or unknown conversation starts a new one rather than a 404.
   const open = conversations.find((conversation) => conversation.id === gesprek);
@@ -50,6 +52,7 @@ async function EventMila({
       eventName={event.name}
       conversations={conversations}
       current={current}
+      labels={labels}
     />
   );
 }

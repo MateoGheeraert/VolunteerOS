@@ -25,7 +25,9 @@
  *   overgenomen"), a spreadsheet she could only read in part and a file with a password. The files
  *   are only rows: nothing is in storage, so opening one fails.
  * - Mila's chat (docs/info.md §7.13): one conversation of the owner on the Kerstmarkt, two
- *   questions with answers that cite budget lines of this year and last year.
+ *   questions with answers that cite budget lines of this year and last year, and a request that
+ *   started her budget review from the chat: its proposal block has one line open and one turned
+ *   down.
  *
  * Keep this in step with the features: a new feature adds its data here.
  *
@@ -628,7 +630,9 @@ async function seed(tx: Transaction) {
 /**
  * Mila's chat (docs/info.md §7.13): the owner asked her about last year's waste container and this
  * year's stall fees on the Kerstmarkt, and her answers cite the budget lines of both editions. A
- * last question needed more steps than a turn has, so its answer failed with `step_limit`.
+ * question needed more steps than a turn has, so its answer failed with `step_limit`. Last, the
+ * owner asked her to check the budget: she started the budget review (card 149), whose proposals
+ * show under her answer, one still open and one turned down.
  */
 async function insertMilaConversation(
   tx: Transaction,
@@ -707,6 +711,92 @@ async function insertMilaConversation(
       status: 'failed',
       failureReason: 'step_limit',
       createdAt: at(-1, 9),
+    },
+    {
+      ...message,
+      role: 'user',
+      content: 'Kijk mijn begroting eens na, let vooral op het afval.',
+      status: 'done',
+      createdAt: at(-1, 10),
+    },
+  ]);
+  const [started] = await tx
+    .insert(schema.milaMessage)
+    .values({
+      ...message,
+      role: 'assistant',
+      content: 'Ik kijk je begroting na, met extra aandacht voor het afval.',
+      status: 'done',
+      model: 'openai:gpt-5.4',
+      createdAt: at(-1, 10),
+    })
+    .returning();
+
+  const instruction = 'Let vooral op het afval.';
+  const [run] = await tx
+    .insert(schema.aiRun)
+    .values({
+      organizationId,
+      eventId,
+      feature: 'budget_review',
+      trigger: 'on_demand',
+      status: 'succeeded',
+      requestedByUserId: userId,
+      instruction,
+      promptVersion: 'budget-review@4+request',
+      model: 'openai:gpt-5.4-mini',
+      // What the block shows under "Niet voorgesteld".
+      dropped: [{ title: 'Containerhuur', reason: 'exists' }],
+      startedAt: at(-1, 10),
+      finishedAt: at(-1, 10),
+    })
+    .returning({ id: schema.aiRun.id });
+  await tx
+    .insert(schema.milaMessageRun)
+    .values({ messageId: started!.id, runId: run!.id, organizationId, createdAt: at(-1, 10) });
+
+  const insurance = await line(previousId, 'Verzekering BA organisator');
+  const request: Citation = { type: 'request', id: eventId, label: instruction };
+  const fromLastYear = (title: string, actualCents: number) => ({
+    type: 'expense' as const,
+    title,
+    origin: 'previous_edition' as const,
+    estimate: {
+      basis: 'previous_edition' as const,
+      cents: actualCents,
+      source: { eventName: 'Kerstmarkt 2025', title, actualCents, attendance: null },
+      targetAttendance: null,
+      scaled: false,
+    },
+    labelIds: [],
+    supplier: null,
+    task: null,
+  });
+  const base = { organizationId, eventId, runId: run!.id, kind: 'budget_line' as const };
+  await tx.insert(schema.aiSuggestion).values([
+    {
+      ...base,
+      dedupKey: 'budget_line:afvalcontainer',
+      title: 'Afvalcontainer',
+      explanation:
+        'Vorig jaar kostte de afvalcontainer € 143,50, meer dan geraamd. Hij staat nog niet in je begroting.',
+      payload: SUGGESTION_PAYLOADS.budget_line.parse(fromLastYear('Afvalcontainer', 14350)),
+      citations: [{ type: 'budget_entry', id: container.id, label: container.label }, request],
+      createdAt: at(-1, 10),
+    },
+    {
+      ...base,
+      dedupKey: 'budget_line:verzekering ba organisator',
+      status: 'rejected',
+      title: 'Verzekering BA organisator',
+      explanation: 'Vorig jaar betaalden jullie € 185,00 voor een eendagspolis.',
+      payload: SUGGESTION_PAYLOADS.budget_line.parse(
+        fromLastYear('Verzekering BA organisator', 18500),
+      ),
+      citations: [{ type: 'budget_entry', id: insurance.id, label: insurance.label }],
+      resolvedAt: at(-1, 11),
+      resolvedByUserId: userId,
+      createdAt: at(-1, 10),
     },
   ]);
 }

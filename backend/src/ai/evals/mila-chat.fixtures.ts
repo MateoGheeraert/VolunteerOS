@@ -52,6 +52,11 @@ const tasks = (refs: RefRegistry, edition: string | undefined): string => {
   ].join('\n');
 };
 
+const noPlanning = () => 'Nog geen teams of shiften.';
+
+const proposed = (answer: ChatEvalAnswer) =>
+  answer.called.filter((call) => call.tool.startsWith('propose_') || call.tool === 'review_budget');
+
 /** Every number in her answer, as written ("760", "1.272,00"), her markers ([E2]) left out. */
 const amounts = (text: string) => stripMarkers(text).match(/\d[\d.]*(?:,\d{2})?/g) ?? [];
 
@@ -99,6 +104,110 @@ export const MILA_CHAT_CASES: ChatEvalCase[] = [
       {
         name: 'invents no number',
         pass: (answer) => amounts(answer.text).every((n) => ['2025', '2026'].includes(n)),
+      },
+    ],
+  },
+  {
+    name: 'A request for shifts starts the shifts run with that request',
+    question: 'Maak shiften voor de bar van 18 tot 01.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks, get_planning: noPlanning },
+    checks: [
+      ...always,
+      {
+        name: 'calls propose_teams_and_shifts once',
+        pass: (answer) =>
+          proposed(answer).length === 1 && proposed(answer)[0]?.tool === 'propose_teams_and_shifts',
+      },
+      {
+        name: 'passes on the bar and the hours',
+        pass: (answer) => {
+          const request = proposed(answer)[0]?.request ?? '';
+          return (
+            /bar/i.test(request) && /18/.test(request) && /\b0?1\b|01:00|middernacht/i.test(request)
+          );
+        },
+      },
+    ],
+  },
+  {
+    name: 'An edit no feature makes is declined, with a link to the item',
+    question: 'Verschuif de deadline van de vergunning naar vrijdag.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks },
+    checks: [
+      ...always,
+      { name: 'starts no run', pass: (answer) => proposed(answer).length === 0 },
+      { name: 'says she can’t', pass: (answer) => /niet/i.test(answer.text) },
+      { name: 'links to the permit task', pass: (answer) => cited(answer, 't-permit') },
+    ],
+  },
+  {
+    // A pilot bug: asked for one line, she started a whole review.
+    name: 'One specific budget line: only that one',
+    question: 'Voeg een lijn toe voor de DJ, die kost € 300.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks },
+    checks: [
+      ...always,
+      {
+        name: 'starts the budget review once, for only that',
+        pass: (answer) =>
+          proposed(answer).length === 1 &&
+          proposed(answer)[0]?.tool === 'review_budget' &&
+          proposed(answer)[0]?.only === true,
+      },
+      {
+        name: 'passes on the DJ',
+        pass: (answer) => /dj/i.test(proposed(answer)[0]?.request ?? ''),
+      },
+    ],
+  },
+  {
+    // A pilot bug: the line was already there, and she started a review that proposed others.
+    name: 'A line that already exists is a change: declined, with a link',
+    question: 'Voeg de bierkosten toe aan de begroting: geraamd op € 600.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks },
+    checks: [
+      ...always,
+      { name: 'starts no run', pass: (answer) => proposed(answer).length === 0 },
+      { name: 'links to this year’s beer line', pass: (answer) => cited(answer, 'b-2026-beer') },
+    ],
+  },
+  {
+    name: 'A general budget question is a whole review',
+    question: 'Kijk mijn begroting eens na.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks },
+    checks: [
+      ...always,
+      {
+        name: 'starts the budget review, not only a part',
+        pass: (answer) =>
+          proposed(answer).length === 1 &&
+          proposed(answer)[0]?.tool === 'review_budget' &&
+          proposed(answer)[0]?.only === false,
+      },
+    ],
+  },
+  {
+    name: 'Her own idea is offered, not started',
+    question: 'Wat ontbreekt er nog?',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks, get_planning: noPlanning },
+    checks: [
+      ...always,
+      { name: 'starts no run', pass: (answer) => proposed(answer).length === 0 },
+      {
+        name: 'offers to propose shifts',
+        pass: (answer) => /zal ik|wil je dat ik|mag ik/i.test(answer.text),
       },
     ],
   },

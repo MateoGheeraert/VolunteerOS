@@ -219,7 +219,14 @@ describe('planShiftSuggestions', () => {
     expect(result.dropped.map((d) => d.reason)).toEqual(['unbacked', 'unbacked', 'exists']);
   });
 
-  it('drops a team whose shifts all fall outside the event', () => {
+  it('drops a team that came without any shift as invalid', () => {
+    const result = plan(output({ newTeams: [team('Kassa', [], ['C3'])] }));
+    expect(result.dropped).toEqual([
+      { kind: 'team_suggestion', title: 'Kassa', reason: 'invalid' },
+    ]);
+  });
+
+  it('drops a team whose shifts all fall outside the event, saying why once', () => {
     const result = plan(
       output({
         newTeams: [
@@ -227,8 +234,14 @@ describe('planShiftSuggestions', () => {
         ],
       }),
     );
+    // The shift is said too, with why: the organizer sees what is missing.
     expect(result.dropped).toEqual([
-      { kind: 'team_suggestion', title: 'Kassa', reason: 'invalid' },
+      {
+        kind: 'team_suggestion',
+        title: 'Kassa 2026-12-25 14:00–18:00',
+        reason: 'outside_hours',
+      },
+      // Not the team itself too: its shift already says why.
     ]);
   });
 
@@ -244,6 +257,7 @@ describe('planShiftSuggestions', () => {
             start: null,
             end: null,
             capacity: 6,
+            meetingPoint: null,
             reason: '800 bezoekers.',
             cites: ['E', 'S1'],
           },
@@ -259,7 +273,14 @@ describe('planShiftSuggestions', () => {
   });
 
   it('reads references copied with their brackets', () => {
-    const base = { day: null, start: null, end: null, reason: '', cites: ['[E]'] };
+    const base = {
+      day: null,
+      start: null,
+      end: null,
+      meetingPoint: null,
+      reason: '',
+      cites: ['[E]'],
+    };
     const result = plan(
       output({
         changes: [{ ...base, team: '[T1]', type: 'capacity', shift: '[S1]', capacity: 6 }],
@@ -269,7 +290,14 @@ describe('planShiftSuggestions', () => {
   });
 
   it('drops a change that changes nothing or names another team’s shift', () => {
-    const base = { day: null, start: null, end: null, reason: '', cites: ['E'] };
+    const base = {
+      day: null,
+      start: null,
+      end: null,
+      meetingPoint: null,
+      reason: '',
+      cites: ['E'],
+    };
     const result = plan(
       output({
         changes: [
@@ -287,6 +315,7 @@ describe('planShiftSuggestions', () => {
       type: 'add_shift' as const,
       shift: null,
       capacity: 3,
+      meetingPoint: null,
       reason: '',
       cites: ['C2'],
     };
@@ -300,5 +329,27 @@ describe('planShiftSuggestions', () => {
     );
     expect(result.cards.map((c) => c.title)).toEqual(['Bar: extra shift 14:00–17:00']);
     expect(result.dropped).toEqual([{ kind: 'shift_change', title: 'Bar', reason: 'exists' }]);
+  });
+
+  it('keeps the meeting point the organizer named for an extra shift', () => {
+    const result = plan(
+      output({
+        changes: [
+          {
+            team: 'T1',
+            type: 'add_shift',
+            shift: null,
+            day: '2026-12-19',
+            start: '14:00',
+            end: '17:00',
+            capacity: 3,
+            meetingPoint: '  Achterdeur van de keuken ',
+            reason: '',
+            cites: ['C2'],
+          },
+        ],
+      }),
+    );
+    expect(result.cards[0]!.payload).toMatchObject({ meetingPoint: 'Achterdeur van de keuken' });
   });
 });

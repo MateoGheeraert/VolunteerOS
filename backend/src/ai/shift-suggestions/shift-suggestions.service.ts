@@ -88,7 +88,8 @@ export class ShiftSuggestionsService {
         } else {
           await this.planning.createShiftInTransaction(tx, scope, access.event, {
             teamId: payload.teamId,
-            meetingPoint: null,
+            // The one the organizer named, else the team's (null).
+            meetingPoint: payload.meetingPoint ?? null,
             startsAt: new Date(payload.startsAt),
             endsAt: new Date(payload.endsAt),
             capacity,

@@ -14,6 +14,7 @@ import { assertWritable } from '../../features/events/event-status.js';
 import { AiAvailability } from '../availability/ai-availability.js';
 import { describeError } from '../generate-structured.js';
 import { featureModels } from '../model-catalog.js';
+import { proposalBlockLine } from './chat-proposals.js';
 import { RefRegistry, resolveMarkers } from './chat-refs.js';
 import {
   CHAT_LIMITS,
@@ -35,7 +36,11 @@ import {
 } from './chat.api-schemas.js';
 import { MilaChatAgent } from './mila-chat.agent.js';
 import { milaChatSystem } from './mila-chat.prompt.js';
-import { MilaChatRepository, type ConversationOwner } from './mila-chat.repository.js';
+import {
+  MilaChatRepository,
+  type ConversationOwner,
+  type ProposalBlockRow,
+} from './mila-chat.repository.js';
 import { MilaChatTools } from './mila-chat.tools.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -54,8 +59,9 @@ export interface ChatTurn {
 /**
  * Mila's chat (docs/info.md §7.13). A turn is a stored question and answer, not a run: it
  * streams while the organizer waits. Her model calls (MilaChatAgent) are booked in `ai_usage`
- * under `mila_chat`. She only reads; proposals from the chat come with card 145. Like all of Mila,
- * every request on an archived event is refused with a 409.
+ * under `mila_chat`. She reads, and acts only by starting a feature's run: its proposals show
+ * under her answer as a proposal block (§7.13 "Acting: proposals"). Like all of Mila, every
+ * request on an archived event is refused with a 409.
  */
 @Injectable()
 export class MilaChatService {
@@ -83,7 +89,11 @@ export class MilaChatService {
     assertWritable(access.event);
     const conversation = await this.findOwn(org, access, conversationId);
     const messages = await this.chat.listMessages(conversation);
-    return { ...toMilaConversationDto(conversation), messages: messages.map(toMilaMessageDto) };
+    const blocks = await this.blocksOf(org, messages);
+    return {
+      ...toMilaConversationDto(conversation),
+      messages: messages.map((message) => toMilaMessageDto(message, blocks)),
+    };
   }
 
   /** A soft delete: hidden and no longer read by Mila, but kept (§7.13). */
@@ -171,7 +181,12 @@ export class MilaChatService {
     const finished = allowed
       ? await this.answer(org, access, conversation, answer, writer, signal)
       : answer;
-    writer.write({ type: 'data-answer', id: ANSWER_PART, data: toMilaMessageDto(finished) });
+    const blocks = await this.blocksOf(org, [finished]);
+    writer.write({
+      type: 'data-answer',
+      id: ANSWER_PART,
+      data: toMilaMessageDto(finished, blocks),
+    });
     writer.write({ type: 'finish' });
   }
 
@@ -203,8 +218,9 @@ export class MilaChatService {
         today: todayInBrussels(),
         editions: formatEditions(editions, refs),
       });
-      const tools = this.tools.build(org, editions, refs);
-      const messages = historyForModel(await this.chat.listMessages(conversation));
+      const tools = this.tools.build(org, access, editions, refs, answer);
+      const stored = await this.chat.listMessages(conversation);
+      const messages = historyForModel(stored, blockLines(await this.blocksOf(org, stored)));
       const turnSignal = AbortSignal.any([
         AbortSignal.timeout(CHAT_LIMITS.turnTimeoutMs),
         ...(signal ? [signal] : []),
@@ -242,11 +258,36 @@ export class MilaChatService {
     }
   }
 
+  private blocksOf(
+    org: OrgContext,
+    messages: readonly MilaMessageRow[],
+  ): Promise<ProposalBlockRow[]> {
+    return this.chat.listProposalBlocks(
+      org.organizationId,
+      messages.filter((message) => message.role === 'assistant').map((message) => message.id),
+    );
+  }
+
   private async findOwn(org: OrgContext, access: EventAccess, conversationId: string) {
     const conversation = await this.chat.findConversation(ownerOf(org, access), conversationId);
     if (!conversation) throw new NotFoundException('Conversation not found');
     return conversation;
   }
+}
+
+/** The history's line for each block, by the answer that started it. */
+function blockLines(blocks: readonly ProposalBlockRow[]): Map<string, string[]> {
+  const lines = new Map<string, string[]>();
+  for (const { messageId, run, proposals } of blocks) {
+    const line = proposalBlockLine({
+      feature: run.feature,
+      status: run.status,
+      proposals,
+      dropped: run.dropped,
+    });
+    lines.set(messageId, [...(lines.get(messageId) ?? []), line]);
+  }
+  return lines;
 }
 
 const ownerOf = (org: OrgContext, access: EventAccess): ConversationOwner => ({

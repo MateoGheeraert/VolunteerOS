@@ -51,8 +51,10 @@ export const taskSuggestionPayloadSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(2000).nullable(),
   priority: z.enum(['low', 'medium', 'high']),
-  /** Suggested due date, already counted back from the event's start. */
+  /** Suggested due date: counted back from the event's start, or the date the organizer named. */
   dueDate: z.iso.date().nullable(),
+  /** This event's labels that fit the task. Missing on tasks proposed before 9 December 2026. */
+  labelIds: z.array(z.uuid()).max(20).optional(),
 });
 export type TaskSuggestionPayload = z.infer<typeof taskSuggestionPayloadSchema>;
 
@@ -139,6 +141,8 @@ export const budgetLineEstimateSchema = z.discriminatedUnion('basis', [
     minCents: cents(),
     maxCents: cents(),
   }),
+  /** The amount the organizer wrote in their request; the server found it in their words. */
+  z.object({ basis: z.literal('request'), cents: cents() }),
 ]);
 export type BudgetLineEstimate = z.infer<typeof budgetLineEstimateSchema>;
 
@@ -167,6 +171,11 @@ export const budgetLinePayloadSchema = z.object({
   supplier: z.union([z.object({ id: z.uuid(), name: z.string() }), z.null()]),
   /** The event's task the cost belongs to. */
   task: z.union([z.object({ id: z.uuid(), title: z.string() }), z.null()]),
+  /**
+   * The actual amount, only ever the one the organizer wrote in their request ("het kostte
+   * 9300"): Mila never fills one in herself. Missing on lines proposed before 9 December 2026.
+   */
+  actualCents: z.union([cents(), z.null()]).optional(),
 });
 export type BudgetLinePayload = z.infer<typeof budgetLinePayloadSchema>;
 
@@ -263,6 +272,11 @@ export const shiftChangePayloadSchema = z.object({
   fromCapacity: z.number().int().nullable(),
   capacity: z.number().int().min(1).max(500),
   requested: requestedTimes,
+  /**
+   * For add_shift: where its volunteers meet, when the organizer named one ("verzamelen in de
+   * keuken"); null takes the team's. Missing on cards proposed before 9 December 2026.
+   */
+  meetingPoint: z.string().max(200).nullish(),
 });
 export type ShiftChangePayload = z.infer<typeof shiftChangePayloadSchema>;
 
@@ -486,3 +500,26 @@ export const SUGGESTION_PAYLOADS = {
   budget_insight: budgetInsightPayloadSchema,
   document_proposal: documentProposalPayloadSchema,
 } as const satisfies Record<AiSuggestionKind, z.ZodType>;
+
+/**
+ * Something a run's planner left out of its result, and why: `exists`, `duplicate`, `unbacked`,
+ * `over_budget`, `outside_hours`… (each feature's planner names its own reasons). Kept on the run
+ * so Mila's chat can say what she didn't propose.
+ */
+export const droppedItemSchema = z.object({
+  title: z.string().max(200),
+  reason: z.string().max(40),
+});
+export type DroppedItem = z.infer<typeof droppedItemSchema>;
+
+/** At most this many dropped items are kept on a run. */
+export const MAX_DROPPED_KEPT = 30;
+
+/** A planner's dropped items as a run keeps them. */
+export const toDroppedItems = (
+  items: readonly { title: string; reason: string }[],
+): DroppedItem[] =>
+  items.slice(0, MAX_DROPPED_KEPT).map(({ title, reason }) => ({
+    title: title.trim().slice(0, 200),
+    reason: reason.slice(0, 40),
+  }));

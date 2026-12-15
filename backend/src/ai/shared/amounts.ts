@@ -1,7 +1,7 @@
 /**
  * The amounts of money a piece of text can be read as, in cents: "1.234,50", "1234.5", "€ 350,-".
- * The model names an amount; it only counts when it stands in the text it cites (docs/info.md
- * §7.12). A number that can be read in two ways ("1.234") counts as both. Pure.
+ * The model names an amount; it only counts when it stands in the text it cites: a document
+ * (docs/info.md §7.12) or the organizer's request (§7.9). A number that can be read in two ways ("1.234") counts as both. Pure.
  */
 export function amountsIn(text: string): ReadonlySet<number> {
   const amounts = new Set<number>();

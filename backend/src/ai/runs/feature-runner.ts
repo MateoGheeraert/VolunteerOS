@@ -35,14 +35,14 @@ export interface FeatureRunner<Loaded = unknown, Output = unknown> {
   generate(ask: Ask, loaded: Loaded, context: RunContext): Promise<Output>;
   /**
    * Saves the result, planned against the event as it is now: the organizer may have changed it
-   * during the call. Returns what was left out, for the log.
+   * during the call. Returns what was left out and why, kept on the run (`aiRun.dropped`).
    */
   persist(
     tx: Transaction,
     context: RunContext,
     loaded: Loaded,
     output: Output,
-  ): Promise<readonly unknown[]>;
+  ): Promise<readonly { title: string; reason: string }[]>;
   /**
    * Whether Mila has to look again, because something she should have known came in during the
    * call: why, and for whom. Asked right after `persist`.

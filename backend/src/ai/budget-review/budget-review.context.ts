@@ -1,6 +1,7 @@
 import type { EventType } from '../../db/schema/index.js';
 import type { BudgetInsightPayload, Citation } from '../ai.types.js';
 import { formatEuro, normalizeText } from '../shared/text.js';
+import { labelsLine } from '../shared/event-labels.js';
 import { BUDGET_CHECKLIST, checklistFor, type ChecklistItem } from './budget-checklist.js';
 import { budgetInsight, isVariable, type MathLine } from './budget-review.math.js';
 
@@ -40,6 +41,8 @@ export interface BudgetReviewContextInput {
   earlierSuggestions: { title: string; status: string }[];
   /** What the organizer told Mila to take into account; null when nothing. */
   instruction?: string | null;
+  /** The names of this event's labels, for the lines she proposes. */
+  labels?: string[];
 }
 
 /** The records the planner turns references into: previous lines, checklist items, tasks. */
@@ -115,6 +118,10 @@ export function buildBudgetReviewContext(
   } else {
     lines.push('No previous edition.');
   }
+  lines.push('');
+
+  const labels = input.labels ?? [];
+  lines.push(labelsLine(labels));
   lines.push('');
 
   if (input.currentLines.length === 0) {

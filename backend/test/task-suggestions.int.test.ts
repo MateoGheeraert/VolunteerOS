@@ -87,6 +87,8 @@ beforeEach(async () => {
         description: 'Zelfde verhuurder als vorig jaar.',
         priority: 'high',
         daysBeforeEvent: 21,
+        dueDate: null,
+        labels: [],
         reason: 'Vorig jaar had je er ook een.',
         cites: ['P1'],
       },
@@ -95,6 +97,8 @@ beforeEach(async () => {
         description: null,
         priority: 'medium',
         daysBeforeEvent: null,
+        dueDate: null,
+        labels: [],
         reason: 'Hoort bij een markt.',
         cites: ['E'],
       },
@@ -104,6 +108,8 @@ beforeEach(async () => {
         description: null,
         priority: 'low',
         daysBeforeEvent: null,
+        dueDate: null,
+        labels: [],
         reason: 'Leuk.',
         cites: ['P9'],
       },
@@ -172,7 +178,7 @@ describe('task suggestions', () => {
 
   it('proposes what is missing from the records it read, and keeps what it learned', async () => {
     const run = await runMila();
-    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'task-suggestions@2' });
+    expect(run).toMatchObject({ status: 'succeeded', promptVersion: 'task-suggestions@3' });
     expect(calls[0]!.prompt).toContain('[P1] Tent huren');
 
     const open = await suggestions('task_suggestion');
@@ -345,6 +351,8 @@ describe('task suggestions', () => {
           description: null,
           priority: 'medium' as const,
           daysBeforeEvent: null,
+          dueDate: null,
+          labels: [],
           reason: 'Nodig.',
           cites: ['E'],
         })),

@@ -4,7 +4,7 @@ import { requestPrompt } from '../shared/request-prompt.js';
  * The shift-suggestion prompt ("Stel teams en shiften voor"). Bump the version on every change
  * and run `pnpm ai:eval`; runs and usage rows record which version produced them.
  */
-export const SHIFT_SUGGESTIONS_PROMPT_VERSION = 'shift-suggestions@2';
+export const SHIFT_SUGGESTIONS_PROMPT_VERSION = 'shift-suggestions@3';
 
 export const SHIFT_SUGGESTIONS_SYSTEM = `You are Mila, the assistant in VolunteerOS. You help volunteer organizations in Belgium plan the volunteers for their events. The organizers are volunteers themselves.
 
@@ -34,6 +34,7 @@ The organizer asked for something specific ([R] at the end of the context). This
 - Add nothing they did not ask for: no other teams, no other changes.
 - A team they name that already exists gets changes (extra shifts), not a new team.
 - Their request beats "Suggested before".
+- A meeting point they name goes on the new team (meetingPoint) or on the extra shift (meetingPoint of the change). Otherwise the change's meetingPoint is null.
 - Keep the times they give, also when a shift runs past the window: the app cuts it to the event's hours and shows them.`;
 
 export const shiftSuggestionsPrompt = requestPrompt(

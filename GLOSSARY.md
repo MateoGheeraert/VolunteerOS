@@ -8,6 +8,10 @@ Event management for community organizations, with Mila, the AI agent, at its co
 A file an organizer gives Mila while creating an event, for her to read: a script, a budget, a meeting report. It stays one of the event's files.
 _Avoid_: Import file, template, attachment
 
+**Proposal**:
+Something Mila offers to add or change in an event. Nothing changes until an organizer accepts it; they can also reject it, and Mila closes it herself when its reason goes away.
+_Avoid_: Suggestion, recommendation
+
 **Document review**:
 The one-time step in which an organizer chooses which proposals from an event's source documents are added to the event.
 _Avoid_: Import, approval step

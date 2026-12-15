@@ -1,7 +1,18 @@
 import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import type { ChatSource } from '../../ai/chat/chat.types.js';
 import { deletedAt } from '../soft-delete.js';
+import { aiRun } from './ai.js';
 import { organization, user } from './auth.js';
 import { event } from './events.js';
 
@@ -15,6 +26,8 @@ const createdAt = timestamp('created_at', { withTimezone: true }).notNull().defa
  * - `mila_message`: a turn of the conversation, the organizer's question or Mila's answer. Not a
  *   run (`ai_run`): two managers can chat at the same time. Her model calls are booked in
  *   `ai_usage` under the feature `mila_chat`.
+ * - `mila_message_run`: the feature runs an answer started (card 145). Their proposals show under
+ *   it as a proposal block; the run itself is booked under its own feature.
  */
 export const milaMessageRoleEnum = pgEnum('mila_message_role', ['user', 'assistant']);
 
@@ -89,6 +102,26 @@ export const milaMessage = pgTable(
       'mila_message_failure_reason_when_failed',
       sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`,
     ),
+  ],
+);
+
+export const milaMessageRun = pgTable(
+  'mila_message_run',
+  {
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => milaMessage.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => aiRun.id, { onDelete: 'cascade' }),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => organization.id, { onDelete: 'cascade' }),
+    createdAt,
+  },
+  (t) => [
+    primaryKey({ columns: [t.messageId, t.runId] }),
+    index('mila_message_run_run_idx').on(t.runId),
   ],
 );
 

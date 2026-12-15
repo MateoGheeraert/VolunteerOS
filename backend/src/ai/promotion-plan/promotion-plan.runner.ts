@@ -28,6 +28,7 @@ import {
 import {
   decidedActions,
   excludedCatalogKeys,
+  onlyAskedActions,
   planPromotionActions,
 } from './promotion-plan.plan.js';
 import { promotionPlanPrompt } from './promotion-plan.prompt.js';
@@ -109,7 +110,7 @@ export class PromotionPlanRunner implements FeatureRunner<Loaded, PromotionPlanO
 
   generate(ask: Ask, { prompt }: Loaded, { run }: RunContext): Promise<PromotionPlanOutput> {
     return ask({
-      ...promotionPlanPrompt(Boolean(run.instruction)),
+      ...promotionPlanPrompt(Boolean(run.instruction), run.onlyRequest),
       schema: promotionPlanOutputSchema,
       prompt,
     });
@@ -117,7 +118,7 @@ export class PromotionPlanRunner implements FeatureRunner<Loaded, PromotionPlanO
 
   async persist(
     tx: Transaction,
-    { event, today, owner }: RunContext,
+    { run, event, today, owner }: RunContext,
     { refs, catalogRefs, availableCents }: Loaded,
     output: PromotionPlanOutput,
   ) {
@@ -129,12 +130,15 @@ export class PromotionPlanRunner implements FeatureRunner<Loaded, PromotionPlanO
       existingTaskTitles: await this.listTaskTitles(event.id, tx),
       ...decidedActions(await this.suggestions.listOfKind(event.id, 'promo_action', tx)),
     });
-    await this.suggestions.dismissPending(tx, event.id, ['promo_action']);
+    // Only what was asked: only the actions citing the request, and the plan's other open actions
+    // stay as they are.
+    const suggestions = run.onlyRequest ? onlyAskedActions(plan.suggestions) : plan.suggestions;
+    if (!run.onlyRequest) await this.suggestions.dismissPending(tx, event.id, ['promo_action']);
     await this.suggestions.upsert(
       tx,
-      plan.suggestions.map((suggestion) => ({ ...suggestion, ...owner })),
+      suggestions.map((suggestion) => ({ ...suggestion, ...owner })),
       // The planner only lets a rejected action through when the organizer asked for it.
-      { reopenRejected: true },
+      { reopenRejected: true, refreshPending: Boolean(run.instruction) },
     );
     return plan.dropped;
   }

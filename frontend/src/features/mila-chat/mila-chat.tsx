@@ -14,6 +14,8 @@ import type {
   MilaChatTool,
   MilaConversation,
   MilaConversationDetail,
+  Label,
+  MilaProposalBlock,
 } from '@/api/generated/types.gen';
 import {
   Conversation,
@@ -44,17 +46,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAiLive } from '@/features/ai/use-ai-live';
 import { useConfirm } from '@/features/planning/confirm-dialog';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { deleteMilaConversation } from '@/server/ai/actions';
 import {
   answerMarkdown,
+  blocksByMessage,
   isSourceLink,
   streamingText,
   toChatMessages,
   type MilaUIMessage,
 } from './chat-view';
+import { ProposalBlock } from './proposal-block';
 
 const STARTERS = ['missing', 'budget', 'lastYear'] as const;
 
@@ -68,18 +73,22 @@ const COLUMN = 'mx-auto w-full max-w-3xl';
  * Mila's chat on one event (docs/info.md §7.13), the whole page: the organizer's conversation with
  * her, her answer streaming in with what she reads, and her sources as chips. Built on the AI
  * SDK's `useChat` and the AI Elements components. The backend keeps the conversation, so a
- * question goes out alone, with the conversation it belongs to.
+ * question goes out alone, with the conversation it belongs to. Under an answer that started
+ * runs, their proposals (ProposalBlock): kept current by the AI stream, which refreshes the page.
  */
 export function MilaChat({
   eventId,
   eventName,
   conversations,
   current,
+  labels,
 }: {
   eventId: string;
   eventName: string;
   conversations: MilaConversation[];
   current: MilaConversationDetail | null;
+  /** The event's labels, for the budget lines she proposes. */
+  labels: Label[];
 }) {
   const t = useTranslations('mila.chat');
   const tAll = useTranslations();
@@ -93,6 +102,8 @@ export function MilaChat({
   const startedNew = useRef(false);
   const [refused, setRefused] = useState(false);
   const [transport] = useState(() => chatTransport(eventId, setRefused));
+  useAiLive(eventId);
+  const blocks = blocksByMessage(current?.messages ?? []);
 
   const { messages, sendMessage, status, stop } = useChat<MilaUIMessage>({
     messages: toChatMessages(current?.messages ?? []),
@@ -231,6 +242,9 @@ export function MilaChat({
               ) : (
                 <Answer
                   key={message.id}
+                  eventId={eventId}
+                  labels={labels}
+                  blocks={blocks.get(message.id)}
                   message={message}
                   live={busy && index === messages.length - 1}
                   reading={reading}
@@ -311,15 +325,25 @@ function Welcome() {
 
 /** Her answer: saved with its source chips, still streaming, or why it failed. */
 function Answer({
+  eventId,
+  labels,
+  blocks,
   message,
   live,
   reading,
 }: {
+  eventId: string;
+  labels: Label[];
+  /** As the page last loaded them; undefined for an answer the page hasn't loaded yet. */
+  blocks: MilaProposalBlock[] | undefined;
   message: MilaUIMessage;
   live: boolean;
   reading: MilaChatTool | null;
 }) {
   const saved = message.parts.find((part) => part.type === 'data-answer')?.data;
+  const proposals = (blocks ?? saved?.proposals ?? []).map((block) => (
+    <ProposalBlock key={block.run.id} eventId={eventId} block={block} labels={labels} />
+  ));
 
   if (saved?.status === 'answering') {
     return (
@@ -334,6 +358,7 @@ function Answer({
         <p>
           <MilaFailure reason={saved.failureReason} />
         </p>
+        {proposals}
       </MilaLine>
     );
   }
@@ -343,6 +368,7 @@ function Answer({
         <MessageResponse components={ANSWER_COMPONENTS}>
           {answerMarkdown(saved.content, saved.sources)}
         </MessageResponse>
+        {proposals}
       </MilaLine>
     );
   }

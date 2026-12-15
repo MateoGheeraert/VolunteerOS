@@ -36,6 +36,12 @@ export const shiftSuggestionOutputSchema = z.object({
       start: z.string().nullable(),
       end: z.string().nullable(),
       capacity: z.number().int().describe('The new or proposed capacity'),
+      meetingPoint: z
+        .string()
+        .nullable()
+        .describe(
+          "For add_shift: the meeting point the organizer named for it; null for the team's own",
+        ),
       reason: z.string(),
       cites: z.array(z.string()),
     }),

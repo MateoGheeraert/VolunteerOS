@@ -121,6 +121,19 @@ describe('buildTaskSuggestionContext', () => {
     expect(prompt).toContain('- Kerstman boeken (rejected)');
   });
 
+  it("ends with the organizer's request as record R", () => {
+    const { prompt, refs } = buildTaskSuggestionContext(
+      input({ instruction: 'Taken voor de catering' }),
+    );
+    expect(prompt.endsWith('[R] The organizer asks: "Taken voor de catering"')).toBe(true);
+    expect(refs.get('R')).toMatchObject({ type: 'request', label: 'Taken voor de catering' });
+  });
+
+  it('has no record R without a request', () => {
+    const { refs } = buildTaskSuggestionContext(input({ instruction: null }));
+    expect(refs.has('R')).toBe(false);
+  });
+
   it('never puts database ids in the prompt', () => {
     const { prompt } = buildTaskSuggestionContext(input());
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);

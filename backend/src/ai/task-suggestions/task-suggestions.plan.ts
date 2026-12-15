@@ -7,7 +7,8 @@ import type {
   UpdateEventPayload,
 } from '../ai.types.js';
 import { normalizeEventFieldValue } from '../event-fields.js';
-import { resolveCites } from '../shared/cites.js';
+import { cleanRef, resolveCites } from '../shared/cites.js';
+import { labelIdsFor } from '../shared/event-labels.js';
 import { normalizeText } from '../shared/text.js';
 import type { TaskSuggestionOutput } from './task-suggestions.output-schema.js';
 
@@ -21,6 +22,8 @@ export interface PlanState {
   /** Dedup keys of the task suggestions that stay open next to the new ones. */
   openTaskKeys: ReadonlySet<string>;
   existingMemoryContents: string[];
+  /** This event's labels: lower-cased name → id. */
+  labelIdsByName?: ReadonlyMap<string, string>;
 }
 
 export interface PlannedSuggestion {
@@ -78,14 +81,18 @@ export function planTaskSuggestions(
     }
     seen.add(key);
     if (!state.openTaskKeys.has(key)) openTasks++;
+    // The date the organizer named ("tegen morgen") on a task they asked for, else counted back.
+    const named = namedDueDate(task, state.today);
     const dueDate =
-      task.daysBeforeEvent === null ? null : addDays(state.eventStartDate, -task.daysBeforeEvent);
+      named ??
+      (task.daysBeforeEvent === null ? null : addDays(state.eventStartDate, -task.daysBeforeEvent));
     // Within the payload schema's limits: one over-long row would make every read fail.
     const payload: TaskSuggestionPayload = {
       title: task.title.trim().slice(0, 200),
       description: task.description?.trim().slice(0, 2000) || null,
       priority: task.priority,
       dueDate: dueDate !== null && dueDate >= state.today ? dueDate : null,
+      labelIds: labelIdsFor(task.labels, state.labelIdsByName ?? new Map()),
     };
     suggestions.push({
       kind: 'task_suggestion',
@@ -212,3 +219,19 @@ export const MAX_NEW_MEMORIES = 5;
 
 /** Questions are for filling gaps, not an interview: never more than this many open at once. */
 export const MAX_OPEN_QUESTIONS = 3;
+
+/**
+ * The exact due date the organizer named for a task they asked for: only on a task citing the
+ * request, a real calendar day, and not in the past. Null otherwise.
+ */
+export function namedDueDate(
+  task: Pick<TaskSuggestionOutput['tasks'][number], 'dueDate' | 'cites'>,
+  today: string,
+): string | null {
+  const { dueDate } = task;
+  if (!dueDate || !task.cites.some((ref) => cleanRef(ref) === 'R')) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return null;
+  const parsed = new Date(`${dueDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== dueDate) return null;
+  return dueDate >= today ? dueDate : null;
+}

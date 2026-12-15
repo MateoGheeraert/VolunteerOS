@@ -116,6 +116,6 @@ export class AllocationRunner implements FeatureRunner<Loaded, Output> {
         ...owner,
       },
     ]);
-    return notesPlan.dropped;
+    return notesPlan.dropped.map(({ note, reason }) => ({ title: note, reason }));
   }
 }

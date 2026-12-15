@@ -7,7 +7,11 @@ import {
 } from '../../features/promotion/promotion-rules.js';
 import { catalogFor } from '../promotion-plan/promotion-catalog.js';
 import type { PromotionPlanContextInput } from '../promotion-plan/promotion-plan.context.js';
-import type { PromotionPlan, PromotionPlanState } from '../promotion-plan/promotion-plan.plan.js';
+import {
+  onlyAskedActions,
+  type PromotionPlan,
+  type PromotionPlanState,
+} from '../promotion-plan/promotion-plan.plan.js';
 
 /**
  * Live evaluation cases for the promotion plan (docs/info.md §7.11). Each case is an event as the
@@ -26,6 +30,8 @@ export interface PromotionEvalCase {
   previousEdition?: PromotionPlanContextInput['previousEdition'];
   currentPromotionTasks?: PromotionPlanContextInput['currentPromotionTasks'];
   instruction?: string;
+  /** Asked from the chat for only the instruction (`aiRun.onlyRequest`). */
+  onlyRequest?: boolean;
   checks: { name: string; pass: (plan: PromotionPlan, state: PromotionPlanState) => boolean }[];
 }
 
@@ -125,7 +131,7 @@ const text = (plan: PromotionPlan) =>
 /** Every case: everything cited, no past due dates, within the money there is. */
 const always: PromotionEvalCase['checks'] = [
   {
-    name: 'every action cites the catalogue or last year',
+    name: 'every action cites the catalogue, last year or the request',
     pass: (plan) => plan.dropped.every((d) => d.reason !== 'unbacked'),
   },
   {
@@ -180,6 +186,43 @@ export const PROMOTION_PLAN_CASES: PromotionEvalCase[] = [
               s.payload.catalogKey === 'flyers-higher-education' ||
               s.payload.catalogKey === 'student-associations',
           ),
+      },
+    ],
+  },
+  {
+    // A pilot bug: nothing in the catalogue fit the giveaway they asked for, so it was dropped.
+    name: 'Only what was asked: a giveaway that is not in the catalogue',
+    today: '2026-11-25',
+    event: event({
+      name: 'Kerstmarkt 2026',
+      eventType: 'market',
+      description: 'Kerstmarkt op het kerkplein met kraampjes, glühwein en een kerstman.',
+      location: 'Kerkplein Sint-Amandsberg',
+      startDate: '2026-12-19',
+      endDate: '2026-12-19',
+      expectedAttendance: 800,
+    }),
+    audience: audience(['families', 'young_families', 'neighbours'], {
+      region: 'Gent (Sint-Amandsberg)',
+      entryPriceCents: 0,
+      pitch: 'Twintig kraampjes, warme glühwein en de kerstman voor de kinderen.',
+    }),
+    promotionBudgetCents: 30_000,
+    instruction:
+      'Giveaway van een consumptiekaart van 30 euro op Facebook, met een deelactie (delen om te winnen)',
+    onlyRequest: true,
+    checks: [
+      ...always,
+      {
+        name: 'exactly that giveaway, citing the request',
+        pass: (plan) =>
+          onlyAskedActions(plan.suggestions).length === 1 &&
+          plan.suggestions.length === 1 &&
+          /giveaway|wedstrijd|win/i.test(plan.suggestions[0]!.title),
+      },
+      {
+        name: 'costs the € 30 they named',
+        pass: (plan) => plan.suggestions[0]?.payload.estimatedCostCents === 3_000,
       },
     ],
   },

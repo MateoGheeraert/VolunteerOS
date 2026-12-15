@@ -1,0 +1,1 @@
+ALTER TABLE "ai_run" ADD COLUMN "only_request" boolean DEFAULT false NOT NULL;

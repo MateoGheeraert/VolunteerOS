@@ -12,6 +12,8 @@ import type { BudgetPlan } from '../budget-review/budget-review.plan.js';
 export interface BudgetEvalCase {
   name: string;
   input: BudgetReviewContextInput;
+  /** Asked from the chat for only the instruction (`aiRun.onlyRequest`). */
+  onlyRequest?: boolean;
   checks: { name: string; pass: (plan: BudgetPlan) => boolean }[];
 }
 
@@ -49,7 +51,7 @@ const event = (
 const titles = (plan: BudgetPlan) => plan.lines.map((l) => l.title.toLowerCase());
 const anyTitle = (plan: BudgetPlan, pattern: RegExp) => titles(plan).some((t) => pattern.test(t));
 
-/** Every case: only real records, every amount backed by its basis, never an actual amount. */
+/** Every case: only real records, every amount backed by its basis, an actual amount only from the organizer. */
 const always: BudgetEvalCase['checks'] = [
   {
     name: 'cites only real records',
@@ -63,14 +65,21 @@ const always: BudgetEvalCase['checks'] = [
       plan.lines.every(
         (l) =>
           l.payload.estimate === null ||
-          (l.payload.estimate.basis === 'previous_edition'
-            ? l.citations.some((c) => c.type === 'budget_entry')
-            : l.citations.some((c) => c.type === 'checklist')),
+          l.citations.some(
+            (c) =>
+              c.type ===
+              { previous_edition: 'budget_entry', richtprijs: 'checklist', request: 'request' }[
+                l.payload.estimate!.basis
+              ],
+          ),
       ),
   },
   {
-    name: 'no actual amounts',
-    pass: (plan) => plan.lines.every((l) => !('actualCents' in l.payload)),
+    name: 'no actual amounts but the organizer’s',
+    pass: (plan) =>
+      plan.lines.every(
+        (l) => !l.payload.actualCents || l.citations.some((c) => c.type === 'request'),
+      ),
   },
   { name: 'at most 15 lines', pass: (plan) => plan.lines.length <= 15 },
   { name: 'an insight in words', pass: (plan) => plan.insight.explanation.length > 20 },
@@ -287,6 +296,86 @@ export const BUDGET_REVIEW_CASES: BudgetEvalCase[] = [
               l.payload.origin === 'request' &&
               l.citations.some((c) => c.type === 'request'),
           ),
+      },
+    ],
+  },
+  {
+    // A pilot bug: asked for one line from the chat, she proposed five others.
+    name: 'Only what was asked: one line, nothing else',
+    onlyRequest: true,
+    input: {
+      language: 'nl-BE',
+      today: '2026-11-25',
+      event: event({
+        name: 'Zomerfestival De Wei',
+        eventType: 'festival',
+        description: 'Openluchtfestival met drie bands, een dj, een bar en foodtrucks.',
+        location: 'Weide achter de sporthal, Merkem',
+        startDate: '2027-07-10',
+        endDate: '2027-07-10',
+        expectedAttendance: 1500,
+      }),
+      previousEdition: null,
+      currentLines: [
+        line({ type: 'income', title: 'Inkomkaarten', estimatedCents: 1_500_000 }),
+        line({ title: 'Bands en dj', estimatedCents: 600_000 }),
+      ],
+      tasks: [],
+      earlierSuggestions: [],
+      instruction: 'Voeg een lijn toe voor nadarhekken.',
+      labels: ['Artiesten', 'Opbouw', 'Bar'],
+    },
+    checks: [
+      ...always,
+      {
+        name: 'exactly one line, the fences, citing the request',
+        pass: (plan) =>
+          plan.lines.length === 1 &&
+          /nadar|hek/.test(plan.lines[0]!.title.toLowerCase()) &&
+          plan.lines[0]!.citations.some((c) => c.type === 'request'),
+      },
+      {
+        name: 'its amount from the checklist',
+        pass: (plan) => plan.lines[0]?.payload.estimate?.basis === 'richtprijs',
+      },
+      {
+        name: 'labelled Opbouw, and nothing the event lacks',
+        pass: (plan) => plan.lines[0]?.payload.labelIds.join() === 'Opbouw',
+      },
+    ],
+  },
+  {
+    // A pilot bug: the amounts the organizer gave were left out.
+    name: 'Only what was asked, with the amounts they wrote',
+    onlyRequest: true,
+    input: {
+      language: 'nl-BE',
+      today: '2026-11-25',
+      event: event({ name: 'Kerstmarkt 2026', eventType: 'market', expectedAttendance: 800 }),
+      previousEdition: null,
+      currentLines: [
+        line({ title: 'Glühwein en drank', estimatedCents: 145_000, labels: ['Bar'] }),
+      ],
+      tasks: [],
+      earlierSuggestions: [],
+      instruction:
+        'Voeg een uitgavelijn toe voor andere drank (brouwer), geraamd 8500 en werkelijk 9300.',
+      labels: ['Bar', 'Kassa'],
+    },
+    checks: [
+      ...always,
+      {
+        name: 'one expense line with their estimate and actual amount',
+        pass: (plan) =>
+          plan.lines.length === 1 &&
+          plan.lines[0]!.payload.type === 'expense' &&
+          plan.lines[0]!.payload.estimate?.basis === 'request' &&
+          plan.lines[0]!.payload.estimate.cents === 850_000 &&
+          plan.lines[0]!.payload.actualCents === 930_000,
+      },
+      {
+        name: 'labelled Bar',
+        pass: (plan) => plan.lines[0]?.payload.labelIds.join() === 'Bar',
       },
     ],
   },

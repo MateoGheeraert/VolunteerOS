@@ -14,6 +14,7 @@ import {
   planningRulePayloadSchema,
   shiftChangePayloadSchema,
   teamSuggestionPayloadSchema,
+  droppedItemSchema,
 } from './ai.types.js';
 
 /** API contracts every AI feature shares: asking, runs, suggestions, memory and usage. */
@@ -114,6 +115,8 @@ export const aiRunSchema = z
      */
     // A union rather than .nullable(): the OpenAPI export drops null from a nullable enum.
     failureReason: z.union([z.enum(aiRunFailureReasonEnum.enumValues), z.null()]),
+    /** What the run left out of its proposals and why ("Tent huren", `exists`); [] before it ends. */
+    dropped: z.array(droppedItemSchema),
     createdAt: dateTimeOutput,
     finishedAt: dateTimeOutput.nullable(),
   })
