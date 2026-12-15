@@ -224,6 +224,28 @@ describe('propose_changes', () => {
     expect(block.proposals.map((p) => p.title)).toEqual(['Tent huren: deadline']);
   });
 
+  it('leaves a label that was taken off out of the old value', async () => {
+    const bar = await ok<{ id: string }>(
+      admin.post(`/api/events/${eventId}/labels`, { name: 'Bar', color: 'blue' }),
+      201,
+    );
+    for (const item of [`tasks/${taskId}`, `budget-entries/${entryId}`]) {
+      await ok(admin.patch(`/api/events/${eventId}/${item}`, { labelIds: [bar.id] }), 200);
+      await ok(admin.patch(`/api/events/${eventId}/${item}`, { labelIds: [] }), 200);
+    }
+
+    const { block } = await proposeChanges([
+      { action: 'update', item: 'T1', fields: { labelIds: ['Bar'] }, reason: '' },
+      { action: 'update', item: 'B1', fields: { labelIds: ['Bar'] }, reason: '' },
+    ]);
+
+    expect(block.proposals.map((p) => p.payload)).toMatchObject([
+      { itemId: taskId, changes: [{ field: 'labelIds', from: [], to: [bar.id] }] },
+      { itemId: entryId, changes: [{ field: 'labelIds', from: [], to: [bar.id] }] },
+    ]);
+    expect(await ok(accept(block.proposals[0]!.id), 200)).toEqual({ outcome: 'applied' });
+  });
+
   it('keeps one proposal when she asks for the same change twice in one answer', async () => {
     const { block } = await proposeChanges([
       { action: 'update', item: 'T1', fields: { dueDate: '2030-01-17' }, reason: '' },

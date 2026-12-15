@@ -17,7 +17,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useRejectSuggestion } from '@/features/ai/use-reject-suggestion';
-import { budgetLineAsIsItem, type BudgetLineSuggestion } from '@/features/budget/mila/schemas';
+import {
+  budgetLineAsIsItem,
+  type BudgetLineSuggestion,
+  type PickableNow,
+} from '@/features/budget/mila/schemas';
 import {
   shiftChangeItem,
   teamAsIs,
@@ -56,10 +60,13 @@ export function ProposalBlock({
   eventId,
   block,
   labels,
+  pickable,
 }: {
   eventId: string;
   block: MilaProposalBlock;
   labels: Label[];
+  /** The suppliers and tasks a budget line may still link to, as on the budget page. */
+  pickable: PickableNow;
 }) {
   const t = useTranslations('mila.chat.proposals');
   const feature = blockFeature(block.run.feature);
@@ -88,7 +95,13 @@ export function ProposalBlock({
         <ul className="flex flex-col gap-2">
           {block.proposals.map((proposal) => (
             <li key={proposal.id}>
-              <Proposal eventId={eventId} proposal={proposal} page={page} labels={labels} />
+              <Proposal
+                eventId={eventId}
+                proposal={proposal}
+                page={page}
+                labels={labels}
+                pickable={pickable}
+              />
             </li>
           ))}
         </ul>
@@ -129,11 +142,13 @@ function Proposal({
   proposal,
   page,
   labels,
+  pickable,
 }: {
   eventId: string;
   proposal: AiSuggestion;
   page: string;
   labels: Label[];
+  pickable: PickableNow;
 }) {
   const t = useTranslations('mila.chat.proposals');
   const titleId = useId();
@@ -154,6 +169,7 @@ function Proposal({
           proposal={proposal}
           page={page}
           labels={labels}
+          pickable={pickable}
           describedBy={titleId}
         />
       )}
@@ -166,12 +182,14 @@ function Decision({
   proposal,
   page,
   labels,
+  pickable,
   describedBy,
 }: {
   eventId: string;
   proposal: AiSuggestion;
   page: string;
   labels: Label[];
+  pickable: PickableNow;
   describedBy: string;
 }) {
   const t = useTranslations('mila.chat.proposals');
@@ -210,6 +228,7 @@ function Decision({
           eventId={eventId}
           proposal={proposal}
           labels={labels}
+          pickable={pickable}
           describedBy={describedBy}
         />
       ) : (
@@ -301,6 +320,7 @@ function AcceptBudgetLine(props: {
   eventId: string;
   proposal: BudgetLineSuggestion;
   labels: Label[];
+  pickable: PickableNow;
   describedBy: string;
 }) {
   const accept = useAction(acceptBudgetLinesAsIs.bind(null, props.eventId), useActionFeedback());
@@ -309,8 +329,8 @@ function AcceptBudgetLine(props: {
       {...props}
       kind="new"
       onAccept={() => {
-        // As on the budget page: a label deleted since is left off.
-        const item = budgetLineAsIsItem(props.proposal, props.labels);
+        // As on the budget page: a label, supplier or task gone since is left off.
+        const item = budgetLineAsIsItem(props.proposal, props.labels, props.pickable);
         return item ? accept.executeAsync({ items: [item] }) : undefined;
       }}
     />

@@ -47,6 +47,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAiLive } from '@/features/ai/use-ai-live';
+import { pickableNow, type PickableNow } from '@/features/budget/mila/schemas';
 import { useConfirm } from '@/features/planning/confirm-dialog';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -59,6 +60,7 @@ import {
   toChatMessages,
   type MilaUIMessage,
 } from './chat-view';
+import type { PickableSupplier } from '@/features/suppliers/supplier-picker';
 import { ProposalBlock } from './proposal-block';
 
 const STARTERS = ['missing', 'budget', 'lastYear'] as const;
@@ -82,6 +84,8 @@ export function MilaChat({
   conversations,
   current,
   labels,
+  suppliers,
+  tasks,
 }: {
   eventId: string;
   eventName: string;
@@ -89,6 +93,9 @@ export function MilaChat({
   current: MilaConversationDetail | null;
   /** The event's labels, for the budget lines she proposes. */
   labels: Label[];
+  /** The organization's suppliers and the event's tasks: a budget line she proposes may name ones gone since. */
+  suppliers: PickableSupplier[];
+  tasks: { id: string }[];
 }) {
   const t = useTranslations('mila.chat');
   const tAll = useTranslations();
@@ -244,6 +251,7 @@ export function MilaChat({
                   key={message.id}
                   eventId={eventId}
                   labels={labels}
+                  pickable={pickableNow(suppliers, tasks)}
                   blocks={blocks.get(message.id)}
                   message={message}
                   live={busy && index === messages.length - 1}
@@ -327,6 +335,7 @@ function Welcome() {
 function Answer({
   eventId,
   labels,
+  pickable,
   blocks,
   message,
   live,
@@ -334,6 +343,7 @@ function Answer({
 }: {
   eventId: string;
   labels: Label[];
+  pickable: PickableNow;
   /** As the page last loaded them; undefined for an answer the page hasn't loaded yet. */
   blocks: MilaProposalBlock[] | undefined;
   message: MilaUIMessage;
@@ -342,7 +352,13 @@ function Answer({
 }) {
   const saved = message.parts.find((part) => part.type === 'data-answer')?.data;
   const proposals = (blocks ?? saved?.proposals ?? []).map((block) => (
-    <ProposalBlock key={block.run.id} eventId={eventId} block={block} labels={labels} />
+    <ProposalBlock
+      key={block.run.id}
+      eventId={eventId}
+      block={block}
+      labels={labels}
+      pickable={pickable}
+    />
   ));
 
   if (saved?.status === 'answering') {

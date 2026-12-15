@@ -116,7 +116,7 @@ export class MilaChangesRepository {
           .select({ labelId: taskLabelLink.labelId })
           .from(taskLabelLink)
           .innerJoin(label, eq(label.id, taskLabelLink.labelId))
-          .where(and(eq(taskLabelLink.taskId, id), notDeleted(label)));
+          .where(and(eq(taskLabelLink.taskId, id), notDeleted(taskLabelLink), notDeleted(label)));
         return {
           name: row.title,
           values: {
@@ -153,7 +153,13 @@ export class MilaChangesRepository {
           .select({ labelId: budgetEntryLabelLink.labelId })
           .from(budgetEntryLabelLink)
           .innerJoin(label, eq(label.id, budgetEntryLabelLink.labelId))
-          .where(and(eq(budgetEntryLabelLink.budgetEntryId, id), notDeleted(label)));
+          .where(
+            and(
+              eq(budgetEntryLabelLink.budgetEntryId, id),
+              notDeleted(budgetEntryLabelLink),
+              notDeleted(label),
+            ),
+          );
         return {
           name: row.title,
           values: {
@@ -429,12 +435,18 @@ export class MilaChangesRepository {
           .select({ n: count() })
           .from(taskLabelLink)
           .innerJoin(task, eq(task.id, taskLabelLink.taskId))
-          .where(and(eq(taskLabelLink.labelId, id), notDeleted(task)));
+          .where(and(eq(taskLabelLink.labelId, id), notDeleted(taskLabelLink), notDeleted(task)));
         const [lines] = await this.db
           .select({ n: count() })
           .from(budgetEntryLabelLink)
           .innerJoin(budgetEntry, eq(budgetEntry.id, budgetEntryLabelLink.budgetEntryId))
-          .where(and(eq(budgetEntryLabelLink.labelId, id), notDeleted(budgetEntry)));
+          .where(
+            and(
+              eq(budgetEntryLabelLink.labelId, id),
+              notDeleted(budgetEntryLabelLink),
+              notDeleted(budgetEntry),
+            ),
+          );
         say(
           (tasks?.n ?? 0) + (lines?.n ?? 0),
           '1 item verliest dit label',

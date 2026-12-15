@@ -49,8 +49,8 @@ export const pickableNow = (
   taskIds: new Set(tasks.map((task) => task.id)),
 });
 
-const stillPickable = (id: string | undefined, ids: ReadonlySet<string> | undefined) =>
-  id && (!ids || ids.has(id)) ? id : null;
+const stillPickable = (id: string | undefined, ids: ReadonlySet<string>) =>
+  id && ids.has(id) ? id : null;
 
 /**
  * The budget line form, filled in with Mila's line: her estimate, the actual amount only when the
@@ -59,7 +59,7 @@ const stillPickable = (id: string | undefined, ids: ReadonlySet<string> | undefi
 export const budgetLineToForm = (
   suggestion: BudgetLineSuggestion,
   labels: Pick<Label, 'id'>[],
-  pickable?: PickableNow,
+  pickable: PickableNow,
 ): BudgetEntryFormValues => {
   const { payload } = suggestion;
   const existing = new Set(labels.map((label) => label.id));
@@ -69,8 +69,8 @@ export const budgetLineToForm = (
     estimated: centsToInput(payload.estimate?.cents ?? null),
     actual: centsToInput(payload.actualCents ?? null),
     notes: '',
-    taskId: stillPickable(payload.task?.id, pickable?.taskIds) ?? '',
-    supplierId: stillPickable(payload.supplier?.id, pickable?.supplierIds) ?? '',
+    taskId: stillPickable(payload.task?.id, pickable.taskIds) ?? '',
+    supplierId: stillPickable(payload.supplier?.id, pickable.supplierIds) ?? '',
     labelIds: payload.labelIds.filter((id) => existing.has(id)),
   };
 };
@@ -81,7 +81,7 @@ export type AcceptBudgetLineAsIs = AcceptBudgetLines['items'][number];
 export function budgetLineAsIsItem(
   suggestion: BudgetLineSuggestion,
   labels: Pick<Label, 'id'>[],
-  pickable?: PickableNow,
+  pickable: PickableNow,
 ): AcceptBudgetLineAsIs | null {
   const { payload } = suggestion;
   const estimatedCents = payload.estimate?.cents ?? null;
@@ -96,8 +96,8 @@ export function budgetLineAsIsItem(
       estimatedCents,
       actualCents,
       labelIds: payload.labelIds.filter((id) => existing.has(id)),
-      supplierId: stillPickable(payload.supplier?.id, pickable?.supplierIds),
-      taskId: stillPickable(payload.task?.id, pickable?.taskIds),
+      supplierId: stillPickable(payload.supplier?.id, pickable.supplierIds),
+      taskId: stillPickable(payload.task?.id, pickable.taskIds),
     },
   };
 }

@@ -594,6 +594,36 @@ describe('"Stel teams en shiften voor"', () => {
     );
   });
 
+  it('closes the team card whose name a team accepted from another card took', async () => {
+    const team = (name: string) => ({
+      name,
+      description: null,
+      meetingPoint: null,
+      shifts: [{ day: '2026-12-12', start: '14:00', end: '18:00', capacity: 2 }],
+      reason: 'Nodig.',
+      cites: ['E'],
+    });
+    answers.shifts = { newTeams: [team('Kassa'), team('Tickets')], changes: [] };
+    await runMila('shift_suggestions');
+    const kassa = (await suggestions('team_suggestion')).find((card) => card.title === 'Kassa')!;
+
+    // Edited to the name of the other card.
+    await ok(
+      admin.post(url('ai/shift-suggestions/accept-teams'), {
+        items: [
+          {
+            suggestionId: kassa.id,
+            team: { name: 'Tickets', description: '', defaultMeetingPoint: '' },
+            shifts: kassa.payload.shifts,
+          },
+        ],
+      }),
+      204,
+    );
+
+    expect(await suggestions('team_suggestion')).toEqual([]);
+  });
+
   it('records which prompt variant ran: with or without the organizer request', async () => {
     answers.shifts = { newTeams: [], changes: [] };
     expect(await runMila('shift_suggestions')).toMatchObject({
