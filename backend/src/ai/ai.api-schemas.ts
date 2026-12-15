@@ -11,6 +11,7 @@ import {
   taskSuggestionPayloadSchema,
   updateEventPayloadSchema,
   allocationPayloadSchema,
+  itemChangePayloadSchema,
   planningRulePayloadSchema,
   shiftChangePayloadSchema,
   teamSuggestionPayloadSchema,
@@ -97,6 +98,13 @@ export const aiSuggestionSchema = z
       ...suggestionBase,
       kind: z.literal('allocation'),
       payload: allocationPayloadSchema.meta({ id: 'AiAllocationPayload' }),
+      answer: z.null(),
+    }),
+    // Mila's changes from the chat (docs/info.md §7.13 "Changing items").
+    z.object({
+      ...suggestionBase,
+      kind: z.literal('item_change'),
+      payload: itemChangePayloadSchema.meta({ id: 'AiItemChangePayload' }),
       answer: z.null(),
     }),
   ])

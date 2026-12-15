@@ -89,7 +89,21 @@ export class SuppliersService {
   }
 
   async create(org: OrgContext, input: CreateSupplierInput): Promise<SupplierDto> {
-    await this.assertNameFree(org, input.name);
+    const created = await this.db.transaction((tx) => this.createInTransaction(tx, org, input));
+    return toSupplierDto(created);
+  }
+
+  /**
+   * Creates the supplier in the caller's transaction (finishing a document review or accepting
+   * one of Mila's edits, where `scope` carries the proposal as its source). A name already
+   * taken, archived suppliers included, is a 409.
+   */
+  async createInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    input: CreateSupplierInput,
+  ): Promise<SupplierRow> {
+    await this.assertNameFree(scope, input.name, tx);
     const values: SupplierValues = {
       name: input.name,
       category: input.category,
@@ -99,22 +113,9 @@ export class SuppliersService {
       website: input.website ?? null,
       notes: input.notes ?? null,
     };
-    const created = await this.db
-      .transaction((tx) => this.createInTransaction(tx, org, values))
+    const row = await this.suppliers
+      .insert(tx, scope.organizationId, scope.userId, values)
       .catch((error: unknown) => rethrowUnique(error, NAME_INDEX, nameTaken(false)));
-    return toSupplierDto(created);
-  }
-
-  /**
-   * Creates the supplier in the caller's transaction (finishing a document review, where
-   * `scope` carries the proposal as its source). The caller checked the name is free.
-   */
-  async createInTransaction(
-    tx: Transaction,
-    scope: OrgContext,
-    values: SupplierValues,
-  ): Promise<SupplierRow> {
-    const row = await this.suppliers.insert(tx, scope.organizationId, scope.userId, values);
     await recordActivity(tx, scope, {
       action: 'created',
       entityType: 'supplier',
@@ -130,25 +131,35 @@ export class SuppliersService {
     supplierId: string,
     input: UpdateSupplierInput,
   ): Promise<SupplierDto> {
-    const current = await this.find(org, supplierId);
-    if (input.name !== undefined && input.name.toLowerCase() !== current.name.toLowerCase()) {
-      await this.assertNameFree(org, input.name);
-    }
-    if (Object.keys(input).length === 0) return toSupplierDto(current);
-    const updated = await this.db
-      .transaction(async (tx) => {
-        const row = await this.suppliers.update(tx, supplierId, input);
-        await recordActivity(tx, org, {
-          action: 'updated',
-          entityType: 'supplier',
-          entity: row,
-          before: current,
-          values: LOGGED_VALUES,
-        });
-        return row;
-      })
-      .catch((error: unknown) => rethrowUnique(error, NAME_INDEX, nameTaken(false)));
+    const updated = await this.db.transaction((tx) =>
+      this.updateInTransaction(tx, org, supplierId, input),
+    );
     return toSupplierDto(updated);
+  }
+
+  /** Updates the supplier in the caller's transaction. An empty change writes nothing. */
+  async updateInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    supplierId: string,
+    input: UpdateSupplierInput,
+  ): Promise<SupplierRow> {
+    const current = await this.find(scope, supplierId, tx);
+    if (input.name !== undefined && input.name.toLowerCase() !== current.name.toLowerCase()) {
+      await this.assertNameFree(scope, input.name, tx);
+    }
+    if (Object.keys(input).length === 0) return current;
+    const row = await this.suppliers
+      .update(tx, supplierId, input)
+      .catch((error: unknown) => rethrowUnique(error, NAME_INDEX, nameTaken(false)));
+    await recordActivity(tx, scope, {
+      action: 'updated',
+      entityType: 'supplier',
+      entity: row,
+      before: current,
+      values: LOGGED_VALUES,
+    });
+    return row;
   }
 
   /** Hides the supplier from the directory and the pickers. Archiving twice changes nothing. */
@@ -198,15 +209,23 @@ export class SuppliersService {
     return toSupplierDto(updated);
   }
 
-  private async find(org: OrgContext, supplierId: string): Promise<SupplierRow> {
-    const row = await this.suppliers.find(org.organizationId, supplierId);
+  private async find(
+    org: OrgContext,
+    supplierId: string,
+    db: DbExecutor = this.db,
+  ): Promise<SupplierRow> {
+    const row = await this.suppliers.find(org.organizationId, supplierId, db);
     if (!row) throw new NotFoundException('Supplier not found');
     return row;
   }
 
   /** A name is unique per organization, ignoring case: archived suppliers count too. */
-  private async assertNameFree(org: OrgContext, name: string): Promise<void> {
-    const existing = await this.suppliers.findByName(org.organizationId, name);
+  private async assertNameFree(
+    org: OrgContext,
+    name: string,
+    db: DbExecutor = this.db,
+  ): Promise<void> {
+    const existing = await this.suppliers.findByName(org.organizationId, name, db);
     if (existing) throw new ConflictException(nameTaken(existing.archivedAt !== null));
   }
 }

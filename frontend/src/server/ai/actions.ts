@@ -15,6 +15,7 @@ import {
   taskSuggestionsControllerRequest,
   aiOrganizationControllerRemoveMemory,
   milaChatControllerDelete,
+  milaChangesControllerAccept,
 } from '@/api/generated';
 import {
   zAcceptBudgetLines,
@@ -197,4 +198,32 @@ export const deleteMilaConversation = actionClient
   .action(async ({ bindArgsParsedInputs: [eventId, conversationId] }) => {
     await milaChatControllerDelete({ path: { eventId, conversationId } });
     revalidatePath(`/events/${eventId}/mila`);
+  });
+
+/**
+ * Bind the event and the change Mila proposed in the chat. `outdated`: the item had changed in
+ * the meantime, so nothing was written and the proposal is closed (docs/info.md §7.13).
+ */
+export const acceptChange = actionClient
+  .metadata({
+    name: 'acceptChange',
+    conflictMessage: handled,
+    // A new name already taken: the proposal stays open, so say that and not "already handled".
+    conflictMessages: [
+      { prefix: 'name: a label', message: msg('labels.nameTaken') },
+      { prefix: 'name: a team', message: msg('planning.teams.nameTaken') },
+      {
+        prefix: 'name: an archived supplier',
+        message: msg('suppliers.validation.nameTakenArchived'),
+      },
+      { prefix: 'name: a supplier', message: msg('suppliers.validation.nameTaken') },
+    ],
+  })
+  .bindArgsSchemas([id, id])
+  .action(async ({ bindArgsParsedInputs: [eventId, suggestionId] }) => {
+    const { data } = await milaChangesControllerAccept({ path: { eventId, suggestionId } });
+    revalidateEvent(eventId);
+    // A supplier change shows on the supplier pages too.
+    revalidatePath('/suppliers', 'layout');
+    return data;
   });

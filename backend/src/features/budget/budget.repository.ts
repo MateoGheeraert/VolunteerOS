@@ -110,8 +110,12 @@ export class BudgetRepository {
       .groupBy(budgetEntryUpload.budgetEntryId);
   }
 
-  async find(eventId: string, entryId: string): Promise<BudgetEntryRow | undefined> {
-    const [row] = await this.db
+  async find(
+    eventId: string,
+    entryId: string,
+    db: DbExecutor = this.db,
+  ): Promise<BudgetEntryRow | undefined> {
+    const [row] = await db
       .select()
       .from(budgetEntry)
       .where(
@@ -122,8 +126,8 @@ export class BudgetRepository {
   }
 
   /** Whether the task is a live task of the event. */
-  async isEventTask(eventId: string, taskId: string): Promise<boolean> {
-    const [row] = await this.db
+  async isEventTask(eventId: string, taskId: string, db: DbExecutor = this.db): Promise<boolean> {
+    const [row] = await db
       .select({ id: task.id })
       .from(task)
       .where(and(eq(task.id, taskId), eq(task.eventId, eventId), notDeleted(task)))

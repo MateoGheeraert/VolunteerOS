@@ -4,6 +4,7 @@ import type { AiSuggestionKind } from '../db/schema/index.js';
 import { planningRuleKindEnum } from '../db/schema/planning.js';
 import { promotionAudienceEnum } from '../db/schema/promotion.js';
 import { supplierCategoryEnum } from '../db/schema/suppliers.js';
+import { CHANGE_ITEM_TYPES, CHANGE_OPS } from './changes/change-fields.js';
 import { UNREADABLE_REASONS } from './source-documents/source-document.js';
 
 /**
@@ -280,6 +281,36 @@ export const shiftChangePayloadSchema = z.object({
 });
 export type ShiftChangePayload = z.infer<typeof shiftChangePayloadSchema>;
 
+/** A field's value in an `item_change`, in its canonical form (src/ai/changes/change-fields.ts). */
+const changeValueSchema = z.union([z.string(), z.number(), z.array(z.string()), z.null()]);
+
+/**
+ * `item_change`: a change Mila proposes from the chat to one item (docs/info.md §7.13 "Changing
+ * items"). `update` keeps each field's old value (`from`), so accepting can tell the item moved
+ * on; `create` has no item yet and only `to`s; `delete` has no fields. `notes` say what goes with
+ * it ("2 begrotingslijnen verwijzen naar deze taak", "geldt voor alle events"). `outdated`: the
+ * fields that had changed when it was accepted, so it was closed instead.
+ */
+export const itemChangePayloadSchema = z.object({
+  op: z.enum(CHANGE_OPS),
+  itemType: z.enum(CHANGE_ITEM_TYPES),
+  itemId: z.uuid().nullable(),
+  itemName: z.string(),
+  changes: z.array(
+    z.object({
+      field: z.string(),
+      label: z.string(),
+      from: changeValueSchema,
+      to: changeValueSchema,
+      fromText: z.string(),
+      toText: z.string(),
+    }),
+  ),
+  notes: z.array(z.string()),
+  outdated: z.array(z.string()).optional(),
+});
+export type ItemChangePayload = z.infer<typeof itemChangePayloadSchema>;
+
 /**
  * Who a rule is about, as Mila understood the name. `volunteerId` set: resolved. Null with
  * candidates: the name fits several people and the organizer picks one.
@@ -499,6 +530,7 @@ export const SUGGESTION_PAYLOADS = {
   budget_line: budgetLinePayloadSchema,
   budget_insight: budgetInsightPayloadSchema,
   document_proposal: documentProposalPayloadSchema,
+  item_change: itemChangePayloadSchema,
 } as const satisfies Record<AiSuggestionKind, z.ZodType>;
 
 /**

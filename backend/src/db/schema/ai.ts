@@ -43,7 +43,10 @@ const updatedAt = timestamp('updated_at', { withTimezone: true })
  * - `allocation`: reading the volunteers' notes, then the solver's proposal of who goes where.
  * - `budget_review`: "Mila, bekijk mijn begroting": missing budget lines and an insight.
  * - `document_review`: what an event's source documents say (docs/info.md §7.12).
- * - `mila_chat`: a turn of Mila's chat (docs/info.md §7.13); not a run, so `ai_usage` only.
+ * - `mila_chat`: a turn of Mila's chat (docs/info.md §7.13), booked in `ai_usage`. A turn is not
+ *   a run, but the changes she proposes in one answer (`item_change`, card 152) are kept under a
+ *   run of this feature: stored as succeeded at once, with no job or model call of its own, so
+ *   they show as that answer's proposal block like a feature run's.
  */
 export const aiFeatureEnum = pgEnum('ai_feature', [
   'task_suggestions',
@@ -87,6 +90,8 @@ export const aiSuggestionKindEnum = pgEnum('ai_suggestion_kind', [
   'budget_insight',
   // Only in the document review (docs/info.md §7.12).
   'document_proposal',
+  // Mila's changes from the chat (docs/info.md §7.13 "Changing items"): only in the chat.
+  'item_change',
 ]);
 /**
  * `dismissed_stale`: closed by the agent because its cause went away (the task was created by

@@ -9,7 +9,7 @@ A file an organizer gives Mila while creating an event, for her to read: a scrip
 _Avoid_: Import file, template, attachment
 
 **Proposal**:
-Something Mila offers to add or change in an event. Nothing changes until an organizer accepts it; they can also reject it, and Mila closes it herself when its reason goes away.
+Something Mila offers to add to an event, or to change or remove in it: one item per proposal. Nothing changes until an organizer accepts it; they can also reject it, and Mila closes it herself when its reason goes away, such as when the item was changed in the meantime.
 _Avoid_: Suggestion, recommendation
 
 **Document review**:

@@ -3,7 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity, type ActivityScope } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database, Transaction } from '../../db/database.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { BudgetEntryRow } from '../../db/schema/index.js';
 import { assertWritable } from '../events/event-status.js';
 import { LabelsService } from '../labels/labels.service.js';
@@ -116,59 +116,81 @@ export class BudgetService {
     entryId: string,
     input: UpdateBudgetEntryInput,
   ): Promise<BudgetEntryDto> {
+    await this.db.transaction((tx) => this.updateInTransaction(tx, org, access, entryId, input));
+    return this.view(org, access, entryId);
+  }
+
+  /**
+   * Updates the entry inside the caller's transaction, e.g. when accepting one of Mila's edits,
+   * which is marked accepted in the same one. Returns the row: the view can only be read after
+   * commit.
+   */
+  async updateInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    access: EventAccess,
+    entryId: string,
+    input: UpdateBudgetEntryInput,
+  ): Promise<BudgetEntryRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    const current = await this.find(eventId, entryId);
+    const current = await this.find(eventId, entryId, tx);
 
     const { labelIds: newLabelIds, ...fields } = input;
     const patch: Partial<BudgetEntryValues> = { ...fields };
     if (fields.notes !== undefined) patch.notes = fields.notes || null;
     if (!hasAmount({ ...current, ...patch })) throw new BadRequestException(AMOUNT_REQUIRED);
     if (patch.taskId && patch.taskId !== current.taskId) {
-      await this.assertTask(eventId, patch.taskId);
+      await this.assertTask(eventId, patch.taskId, tx);
     }
     // An entry keeps an archived supplier it already has; a new choice must be pickable.
     if (patch.supplierId && patch.supplierId !== current.supplierId) {
-      await this.suppliers.assertPickable(org.organizationId, patch.supplierId);
+      await this.suppliers.assertPickable(org.organizationId, patch.supplierId, tx);
     }
-    const labelIds = newLabelIds && (await this.labels.assertLabels(eventId, newLabelIds));
+    const labelIds = newLabelIds && (await this.labels.assertLabels(eventId, newLabelIds, tx));
 
-    await this.db.transaction(async (tx) => {
-      const beforeLabels = await this.budget.labelIdsOf(tx, entryId);
-      const labelsChanged = labelIds !== undefined && labelIds.join() !== beforeLabels.join();
-      let row = current;
-      if (Object.keys(patch).length > 0) row = await this.budget.update(tx, entryId, patch);
-      // Labels live in their own table: a labels-only change still marks the entry as updated,
-      // so clients see that it changed.
-      else if (labelsChanged) row = await this.budget.touch(tx, entryId);
-      if (labelIds) await this.budget.setLabels(tx, entryId, labelIds);
-      await recordActivity(tx, org, {
-        action: 'updated',
-        entityType: 'budget_entry',
-        entity: { ...row, labelIds: labelIds ?? beforeLabels } satisfies LoggedEntry,
-        before: { ...current, labelIds: beforeLabels },
-        eventId,
-        values: ENTRY_LOGGED_VALUES,
-      });
+    const beforeLabels = await this.budget.labelIdsOf(tx, entryId);
+    const labelsChanged = labelIds !== undefined && labelIds.join() !== beforeLabels.join();
+    let row = current;
+    if (Object.keys(patch).length > 0) row = await this.budget.update(tx, entryId, patch);
+    // Labels live in their own table: a labels-only change still marks the entry as updated,
+    // so clients see that it changed.
+    else if (labelsChanged) row = await this.budget.touch(tx, entryId);
+    if (labelIds) await this.budget.setLabels(tx, entryId, labelIds);
+    await recordActivity(tx, org, {
+      action: 'updated',
+      entityType: 'budget_entry',
+      entity: { ...row, labelIds: labelIds ?? beforeLabels } satisfies LoggedEntry,
+      before: { ...current, labelIds: beforeLabels },
+      eventId,
+      values: ENTRY_LOGGED_VALUES,
     });
-    return this.view(org, access, entryId);
+    return row;
   }
 
-  /** Soft-deletes the entry with its files. */
   async remove(org: OrgContext, access: EventAccess, entryId: string): Promise<void> {
+    await this.db.transaction((tx) => this.removeInTransaction(tx, org, access, entryId));
+  }
+
+  /** Soft-deletes the entry with its files, inside the caller's transaction. */
+  async removeInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    access: EventAccess,
+    entryId: string,
+  ): Promise<BudgetEntryRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    await this.find(eventId, entryId);
-    await this.db.transaction(async (tx) => {
-      await this.uploads.removeForBudgetEntry(tx, org, eventId, entryId);
-      const row = await this.budget.update(tx, entryId, { deletedAt: new Date() });
-      await recordActivity(tx, org, {
-        action: 'deleted',
-        entityType: 'budget_entry',
-        entity: row,
-        eventId,
-      });
+    await this.find(eventId, entryId, tx);
+    await this.uploads.removeForBudgetEntry(tx, org, eventId, entryId);
+    const row = await this.budget.update(tx, entryId, { deletedAt: new Date() });
+    await recordActivity(tx, org, {
+      action: 'deleted',
+      entityType: 'budget_entry',
+      entity: row,
+      eventId,
     });
+    return row;
   }
 
   /**
@@ -234,14 +256,22 @@ export class BudgetService {
     return toBudgetEntryDto(viewerOf(org, access), view);
   }
 
-  private async find(eventId: string, entryId: string): Promise<BudgetEntryRow> {
-    const row = await this.budget.find(eventId, entryId);
+  private async find(
+    eventId: string,
+    entryId: string,
+    db: DbExecutor = this.db,
+  ): Promise<BudgetEntryRow> {
+    const row = await this.budget.find(eventId, entryId, db);
     if (!row) throw new NotFoundException('Budget entry not found');
     return row;
   }
 
-  private async assertTask(eventId: string, taskId: string): Promise<void> {
-    if (!(await this.budget.isEventTask(eventId, taskId))) {
+  private async assertTask(
+    eventId: string,
+    taskId: string,
+    db: DbExecutor = this.db,
+  ): Promise<void> {
+    if (!(await this.budget.isEventTask(eventId, taskId, db))) {
       throw new BadRequestException('taskId: not a task of this event');
     }
   }

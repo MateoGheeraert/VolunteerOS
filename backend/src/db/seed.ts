@@ -27,7 +27,8 @@
  * - Mila's chat (docs/info.md §7.13): one conversation of the owner on the Kerstmarkt, two
  *   questions with answers that cite budget lines of this year and last year, and a request that
  *   started her budget review from the chat: its proposal block has one line open and one turned
- *   down.
+ *   down. Then changes she proposed herself (card 152): a deadline moved (open), one closed as
+ *   outdated, and a budget line to remove (open).
  *
  * Keep this in step with the features: a new feature adds its data here.
  *
@@ -43,6 +44,8 @@ import { hashPassword } from 'better-auth/crypto';
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { SUGGESTION_PAYLOADS, type Citation } from '../ai/ai.types.js';
+import { ITEM_SPECS } from '../ai/changes/change-fields.js';
+import { displayValue } from '../ai/changes/change-rules.js';
 import { PROMOTION_LABEL } from '../features/promotion/promotion-rules.js';
 import * as schema from './schema/index.js';
 import type { Transaction } from './database.js';
@@ -797,6 +800,127 @@ async function insertMilaConversation(
       resolvedAt: at(-1, 11),
       resolvedByUserId: userId,
       createdAt: at(-1, 10),
+    },
+  ]);
+
+  // Card 152: she proposed changes herself. A deadline moved (open), a deadline the owner had
+  // changed by hand since (closed as outdated), and a budget line to remove (open, in red).
+  await tx.insert(schema.milaMessage).values({
+    ...message,
+    role: 'user',
+    content:
+      'Verschuif de deadline van de kerstman met een week, en schrap de lijn voor het kerstmanpak.',
+    status: 'done',
+    createdAt: at(-1, 12),
+  });
+  const [changed] = await tx
+    .insert(schema.milaMessage)
+    .values({
+      ...message,
+      role: 'assistant',
+      content:
+        'Ik zette twee wijzigingen klaar: de deadline van de kerstman en het schrappen van de lijn.',
+      status: 'done',
+      model: 'openai:gpt-5.4',
+      createdAt: at(-1, 12),
+    })
+    .returning();
+  const [holder] = await tx
+    .insert(schema.aiRun)
+    .values({
+      organizationId,
+      eventId,
+      feature: 'mila_chat',
+      trigger: 'on_demand',
+      status: 'succeeded',
+      requestedByUserId: userId,
+      startedAt: at(-1, 12),
+      finishedAt: at(-1, 12),
+    })
+    .returning({ id: schema.aiRun.id });
+  await tx
+    .insert(schema.milaMessageRun)
+    .values({ messageId: changed!.id, runId: holder!.id, organizationId, createdAt: at(-1, 12) });
+
+  const taskTitled = async (title: string) => {
+    const [row] = await tx
+      .select({ id: schema.task.id, dueDate: schema.task.dueDate })
+      .from(schema.task)
+      .where(and(eq(schema.task.eventId, eventId), eq(schema.task.title, title)));
+    return row!;
+  };
+  const santa = await taskTitled('Kerstman regelen');
+  const permit = await taskTitled('Vergunning aanvragen bij de stad');
+  const noNames = {
+    nameOf: () => undefined,
+    labelName: () => undefined,
+    memberName: () => undefined,
+  };
+  const deadline = (from: string | null, to: string) => ({
+    field: 'dueDate',
+    label: 'Deadline',
+    from,
+    to,
+    fromText: displayValue(ITEM_SPECS.task.fields.dueDate!, from, noNames),
+    toText: displayValue(ITEM_SPECS.task.fields.dueDate!, to, noNames),
+  });
+  const weekLater = (date: string | null) =>
+    new Date(Date.parse(`${date ?? day(14)}T00:00:00Z`) + 7 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const castle = await line(eventId, 'Kerstmanpak huren');
+  const change = { organizationId, eventId, runId: holder!.id, kind: 'item_change' as const };
+  await tx.insert(schema.aiSuggestion).values([
+    {
+      ...change,
+      dedupKey: 'change:seed-santa',
+      title: 'Kerstman regelen: deadline',
+      explanation: 'Je vroeg om de deadline een week later te leggen.',
+      payload: SUGGESTION_PAYLOADS.item_change.parse({
+        op: 'update',
+        itemType: 'task',
+        itemId: santa.id,
+        itemName: 'Kerstman regelen',
+        changes: [deadline(santa.dueDate, weekLater(santa.dueDate))],
+        notes: [],
+      }),
+      citations: [{ type: 'task', id: santa.id, label: 'Kerstman regelen' }],
+      createdAt: at(-1, 12),
+    },
+    {
+      ...change,
+      dedupKey: 'change:seed-permit',
+      status: 'dismissed_stale',
+      title: 'Vergunning aanvragen bij de stad: deadline',
+      explanation: 'De deadline was verstreken.',
+      payload: SUGGESTION_PAYLOADS.item_change.parse({
+        op: 'update',
+        itemType: 'task',
+        itemId: permit.id,
+        itemName: 'Vergunning aanvragen bij de stad',
+        changes: [deadline('2026-01-01', weekLater(permit.dueDate))],
+        notes: [],
+        outdated: ['Deadline'],
+      }),
+      citations: [{ type: 'task', id: permit.id, label: 'Vergunning aanvragen bij de stad' }],
+      resolvedAt: at(-1, 13),
+      createdAt: at(-1, 12),
+    },
+    {
+      ...change,
+      dedupKey: 'change:seed-castle',
+      title: 'Begrotingslijn Kerstmanpak huren verwijderen',
+      explanation: 'Je vroeg om de lijn voor het kerstmanpak te schrappen.',
+      payload: SUGGESTION_PAYLOADS.item_change.parse({
+        op: 'delete',
+        itemType: 'budget_entry',
+        itemId: castle.id,
+        itemName: 'Kerstmanpak huren',
+        changes: [],
+        notes: [],
+      }),
+      citations: [{ type: 'budget_entry', id: castle.id, label: 'Kerstmanpak huren' }],
+      createdAt: at(-1, 12),
     },
   ]);
 }

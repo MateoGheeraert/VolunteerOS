@@ -13,7 +13,7 @@ import {
 } from '../../ai/shift-suggestions/shift-suggestions.stale.js';
 import { AiSuggestionsRepository } from '../../ai/suggestions/ai-suggestions.repository.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database, Transaction } from '../../db/database.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { EventRow, ShiftRow, TeamRow } from '../../db/schema/index.js';
 import { LiveUpdatesService } from '../../jobs/live-updates.service.js';
 import { assertWritable } from '../events/event-status.js';
@@ -155,8 +155,25 @@ export class PlanningService {
     teamId: string,
     input: UpdateTeamInput,
   ): Promise<TeamDto> {
+    const row = await this.db.transaction((tx) =>
+      this.updateTeamInTransaction(tx, org, event, teamId, input),
+    );
+    return toTeamDto(row);
+  }
+
+  /**
+   * Updates the team in the caller's transaction (accepting one of Mila's edits), and closes
+   * Mila's planning cards the change made stale.
+   */
+  async updateTeamInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    event: EventRow,
+    teamId: string,
+    input: UpdateTeamInput,
+  ): Promise<TeamRow> {
     assertWritable(event);
-    const current = await this.findTeam(event.id, teamId);
+    const current = await this.findTeam(event.id, teamId, tx);
     const patch = {
       ...(input.name !== undefined && { name: input.name }),
       ...(input.description !== undefined && { description: input.description || null }),
@@ -164,55 +181,64 @@ export class PlanningService {
         defaultMeetingPoint: input.defaultMeetingPoint || null,
       }),
     };
-    const row = await this.db
-      .transaction(async (tx) => {
-        const updated = await this.planning.updateTeam(tx, current.id, patch);
-        await recordActivity(tx, org, {
-          action: 'updated',
-          entityType: 'team',
-          entity: updated,
-          before: current,
-          eventId: event.id,
-          values: TEAM_LOGGED_VALUES,
-        });
-        await this.closeStaleCards(tx, event.id);
-        return updated;
-      })
+    const updated = await this.planning
+      .updateTeam(tx, current.id, patch)
       .catch((error: unknown) => rethrowUnique(error, 'team_event_name_uidx', TEAM_NAME_TAKEN));
-    return toTeamDto(row);
+    await recordActivity(tx, scope, {
+      action: 'updated',
+      entityType: 'team',
+      entity: updated,
+      before: current,
+      eventId: event.id,
+      values: TEAM_LOGGED_VALUES,
+    });
+    await this.closeStaleCards(tx, event.id);
+    return updated;
+  }
+
+  async removeTeam(org: OrgContext, event: EventRow, teamId: string, confirmed: boolean) {
+    await this.db.transaction((tx) =>
+      this.removeTeamInTransaction(tx, org, event, teamId, confirmed),
+    );
   }
 
   /**
    * Deletes the team with its shifts and their assignments, and clears it as anyone's preferred
-   * team. With confirmed assignments on its shifts, the caller must have confirmed (`confirmed`).
+   * team, in the caller's transaction. With confirmed assignments on its shifts, the caller must
+   * have confirmed (`confirmed`), or it refuses with a 409.
    */
-  async removeTeam(org: OrgContext, event: EventRow, teamId: string, confirmed: boolean) {
+  async removeTeamInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    event: EventRow,
+    teamId: string,
+    confirmed: boolean,
+  ): Promise<TeamRow> {
     assertWritable(event);
-    const current = await this.findTeam(event.id, teamId);
-    await this.db.transaction(async (tx) => {
-      const shifts = (await this.planning.listShifts(event.id, tx)).filter(
-        (s) => s.teamId === current.id,
-      );
-      await this.removeShiftsIn(tx, org, event, shifts, confirmed);
-      const removed = await this.planning.softDeleteTeam(tx, current.id);
-      await recordActivity(tx, org, {
-        action: 'deleted',
-        entityType: 'team',
-        entity: removed,
-        eventId: event.id,
-      });
-      for (const application of await this.planning.clearPreferredTeam(tx, current.id)) {
-        await recordActivity(tx, org, {
-          action: 'updated',
-          entityType: 'volunteer_application',
-          entity: application,
-          before: { ...application, preferredTeamId: current.id },
-          eventId: event.id,
-          values: APPLICATION_LOGGED_VALUES,
-        });
-      }
-      await this.closeStaleCards(tx, event.id);
+    const current = await this.findTeam(event.id, teamId, tx);
+    const shifts = (await this.planning.listShifts(event.id, tx)).filter(
+      (s) => s.teamId === current.id,
+    );
+    await this.removeShiftsIn(tx, scope, event, shifts, confirmed);
+    const removed = await this.planning.softDeleteTeam(tx, current.id);
+    await recordActivity(tx, scope, {
+      action: 'deleted',
+      entityType: 'team',
+      entity: removed,
+      eventId: event.id,
     });
+    for (const application of await this.planning.clearPreferredTeam(tx, current.id)) {
+      await recordActivity(tx, scope, {
+        action: 'updated',
+        entityType: 'volunteer_application',
+        entity: application,
+        before: { ...application, preferredTeamId: current.id },
+        eventId: event.id,
+        values: APPLICATION_LOGGED_VALUES,
+      });
+    }
+    await this.closeStaleCards(tx, event.id);
+    return removed;
   }
 
   /**
@@ -234,8 +260,8 @@ export class PlanningService {
     }
   }
 
-  private async findTeam(eventId: string, teamId: string) {
-    const row = await this.planning.findTeam(eventId, teamId);
+  private async findTeam(eventId: string, teamId: string, db: DbExecutor = this.db) {
+    const row = await this.planning.findTeam(eventId, teamId, db);
     if (!row) throw new NotFoundException('Team not found');
     return row;
   }
@@ -292,10 +318,27 @@ export class PlanningService {
     shiftId: string,
     input: UpdateShiftInput,
   ): Promise<ShiftDto> {
+    const row = await this.db.transaction((tx) =>
+      this.updateShiftInTransaction(tx, org, event, shiftId, input),
+    );
+    return toShiftDto(row, await this.planning.listAssignments(event.id));
+  }
+
+  /**
+   * Updates the shift in the caller's transaction (accepting one of Mila's edits), and closes
+   * Mila's planning cards the change made stale. Saves even when assignments no longer fit.
+   */
+  async updateShiftInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    event: EventRow,
+    shiftId: string,
+    input: UpdateShiftInput,
+  ): Promise<ShiftRow> {
     assertWritable(event);
-    const current = await this.planning.findShift(event.id, shiftId);
+    const current = await this.planning.findShift(event.id, shiftId, tx);
     if (!current) throw new NotFoundException('Shift not found');
-    if (input.teamId && !(await this.planning.findTeam(event.id, input.teamId))) {
+    if (input.teamId && !(await this.planning.findTeam(event.id, input.teamId, tx))) {
       throw new BadRequestException('teamId: team not found');
     }
     const next = {
@@ -313,20 +356,17 @@ export class PlanningService {
       ...(input.endsAt !== undefined && { endsAt: input.endsAt }),
       ...(input.capacity !== undefined && { capacity: input.capacity }),
     };
-    const row = await this.db.transaction(async (tx) => {
-      const updated = await this.planning.updateShift(tx, current.id, patch);
-      await recordActivity(tx, org, {
-        action: 'updated',
-        entityType: 'shift',
-        entity: updated,
-        before: current,
-        eventId: event.id,
-        values: SHIFT_LOGGED_VALUES,
-      });
-      await this.closeStaleCards(tx, event.id);
-      return updated;
+    const updated = await this.planning.updateShift(tx, current.id, patch);
+    await recordActivity(tx, scope, {
+      action: 'updated',
+      entityType: 'shift',
+      entity: updated,
+      before: current,
+      eventId: event.id,
+      values: SHIFT_LOGGED_VALUES,
     });
-    return toShiftDto(row, await this.planning.listAssignments(event.id));
+    await this.closeStaleCards(tx, event.id);
+    return updated;
   }
 
   /** Mila's capacity change, as accepted: in the caller's transaction, with its source. */
@@ -352,13 +392,27 @@ export class PlanningService {
   }
 
   async removeShift(org: OrgContext, event: EventRow, shiftId: string, confirmed: boolean) {
+    await this.db.transaction((tx) =>
+      this.removeShiftInTransaction(tx, org, event, shiftId, confirmed),
+    );
+  }
+
+  /**
+   * Deletes the shift with its assignments in the caller's transaction. With a confirmed
+   * assignment on it, the caller must have confirmed (`confirmed`), or it refuses with a 409.
+   */
+  async removeShiftInTransaction(
+    tx: Transaction,
+    scope: OrgContext,
+    event: EventRow,
+    shiftId: string,
+    confirmed: boolean,
+  ): Promise<void> {
     assertWritable(event);
-    const current = await this.planning.findShift(event.id, shiftId);
+    const current = await this.planning.findShift(event.id, shiftId, tx);
     if (!current) throw new NotFoundException('Shift not found');
-    await this.db.transaction(async (tx) => {
-      await this.removeShiftsIn(tx, org, event, [current], confirmed);
-      await this.closeStaleCards(tx, event.id);
-    });
+    await this.removeShiftsIn(tx, scope, event, [current], confirmed);
+    await this.closeStaleCards(tx, event.id);
   }
 
   /**

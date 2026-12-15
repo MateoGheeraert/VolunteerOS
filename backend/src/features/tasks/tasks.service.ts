@@ -9,7 +9,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
 import type { OrgContext } from '../../authz/org-context.js';
-import type { Database, Transaction } from '../../db/database.js';
+import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { TaskAssignmentRequestRow, TaskRow } from '../../db/schema/index.js';
 import { rethrowUnique } from '../../db/unique-violation.js';
 import { assertWritable } from '../events/event-status.js';
@@ -143,9 +143,25 @@ export class TasksService {
     taskId: string,
     input: UpdateTaskInput,
   ): Promise<TaskDto> {
+    await this.db.transaction((tx) => this.updateInTransaction(tx, org, access, taskId, input));
+    return this.view(org, access, taskId);
+  }
+
+  /**
+   * Updates the task inside the caller's transaction, e.g. when accepting one of Mila's edits,
+   * which is marked accepted in the same one. Returns the row: the view can only be read after
+   * commit.
+   */
+  async updateInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    access: EventAccess,
+    taskId: string,
+    input: UpdateTaskInput,
+  ): Promise<TaskRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    const current = await this.findVisible(org, access, taskId);
+    const current = await this.findVisible(org, access, taskId, tx);
     if (!access.canManage) {
       const error = memberUpdateError(org.userId, current, input);
       if (error) throw new ForbiddenException(error);
@@ -158,51 +174,57 @@ export class TasksService {
     if (fields.assigneeUserId) patch.assigneeName = null;
     if (fields.assigneeName) patch.assigneeUserId = null;
     if (patch.assigneeUserId && patch.assigneeUserId !== current.assigneeUserId) {
-      await this.assertMember(org, patch.assigneeUserId);
+      await this.assertMember(org, patch.assigneeUserId, tx);
     }
-    const labelIds = newLabelIds && (await this.labels.assertLabels(eventId, newLabelIds));
+    const labelIds = newLabelIds && (await this.labels.assertLabels(eventId, newLabelIds, tx));
 
-    await this.db.transaction(async (tx) => {
-      const beforeLabels = await this.tasks.labelIdsOf(tx, taskId);
-      const row =
-        Object.keys(patch).length > 0 ? await this.tasks.updateTask(tx, taskId, patch) : current;
-      if (labelIds) await this.tasks.setLabels(tx, taskId, labelIds);
-      // A task given to someone no longer takes requests.
-      if (isUnassigned(current) && !isUnassigned(row)) {
-        await this.declineRequests(tx, org, eventId, taskId);
-      }
-      await recordActivity(tx, org, {
-        action: 'updated',
-        entityType: 'task',
-        entity: { ...row, labelIds: labelIds ?? beforeLabels } satisfies LoggedTask,
-        before: { ...current, labelIds: beforeLabels },
-        eventId,
-        values: TASK_LOGGED_VALUES,
-      });
+    const beforeLabels = await this.tasks.labelIdsOf(tx, taskId);
+    const row =
+      Object.keys(patch).length > 0 ? await this.tasks.updateTask(tx, taskId, patch) : current;
+    if (labelIds) await this.tasks.setLabels(tx, taskId, labelIds);
+    // A task given to someone no longer takes requests.
+    if (isUnassigned(current) && !isUnassigned(row)) {
+      await this.declineRequests(tx, org, eventId, taskId);
+    }
+    await recordActivity(tx, org, {
+      action: 'updated',
+      entityType: 'task',
+      entity: { ...row, labelIds: labelIds ?? beforeLabels } satisfies LoggedTask,
+      before: { ...current, labelIds: beforeLabels },
+      eventId,
+      values: TASK_LOGGED_VALUES,
     });
-    return this.view(org, access, taskId);
+    return row;
+  }
+
+  async remove(org: OrgContext, access: EventAccess, taskId: string): Promise<void> {
+    await this.db.transaction((tx) => this.removeInTransaction(tx, org, access, taskId));
   }
 
   /**
    * Soft-deletes the task with its files, declines the requests for it, and unlinks it from
-   * budget entries (which stay).
+   * budget entries (which stay), all inside the caller's transaction.
    */
-  async remove(org: OrgContext, access: EventAccess, taskId: string): Promise<void> {
+  async removeInTransaction(
+    tx: Transaction,
+    org: OrgContext,
+    access: EventAccess,
+    taskId: string,
+  ): Promise<TaskRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    await this.findVisible(org, access, taskId);
-    await this.db.transaction(async (tx) => {
-      await this.declineRequests(tx, org, eventId, taskId);
-      await this.uploads.removeForTask(tx, org, eventId, taskId);
-      await this.budget.unlinkTask(tx, org, eventId, taskId);
-      const row = await this.tasks.updateTask(tx, taskId, { deletedAt: new Date() });
-      await recordActivity(tx, org, {
-        action: 'deleted',
-        entityType: 'task',
-        entity: row,
-        eventId,
-      });
+    await this.findVisible(org, access, taskId, tx);
+    await this.declineRequests(tx, org, eventId, taskId);
+    await this.uploads.removeForTask(tx, org, eventId, taskId);
+    await this.budget.unlinkTask(tx, org, eventId, taskId);
+    const row = await this.tasks.updateTask(tx, taskId, { deletedAt: new Date() });
+    await recordActivity(tx, org, {
+      action: 'deleted',
+      entityType: 'task',
+      entity: row,
+      eventId,
     });
+    return row;
   }
 
   /** A member asks to be assigned an unassigned task. */
@@ -303,8 +325,9 @@ export class TasksService {
     org: OrgContext,
     access: EventAccess,
     taskId: string,
+    db: DbExecutor = this.db,
   ): Promise<TaskRow> {
-    const row = await this.tasks.findTask(access.event.id, taskId);
+    const row = await this.tasks.findTask(access.event.id, taskId, db);
     if (!row || !canSeeTask({ userId: org.userId, canManage: access.canManage }, row)) {
       throw new NotFoundException('Task not found');
     }
@@ -321,8 +344,12 @@ export class TasksService {
     return toTaskDto(view);
   }
 
-  private async assertMember(org: OrgContext, userId: string): Promise<void> {
-    if (!(await this.tasks.isOrganizationMember(org.organizationId, userId))) {
+  private async assertMember(
+    org: OrgContext,
+    userId: string,
+    db: DbExecutor = this.db,
+  ): Promise<void> {
+    if (!(await this.tasks.isOrganizationMember(org.organizationId, userId, db))) {
       throw new BadRequestException('assigneeUserId: not a member of this organization');
     }
   }

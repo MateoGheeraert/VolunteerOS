@@ -18,7 +18,9 @@ import { PromotionService } from '../../features/promotion/promotion.service.js'
 import { SuppliersService } from '../../features/suppliers/suppliers.service.js';
 import { TasksService } from '../../features/tasks/tasks.service.js';
 import { UploadsService } from '../../features/uploads/uploads.service.js';
-import type { MilaMessageRow } from '../../db/schema/index.js';
+import type { AiRunRow, MilaMessageRow } from '../../db/schema/index.js';
+import { CHANGE_ITEM_TYPES, type ChangeItemType } from '../changes/change-fields.js';
+import { MilaChangesService } from '../changes/mila-changes.service.js';
 import { AiUsageService } from '../ai-usage.service.js';
 import type { QueuedFeature } from '../runs/feature-runner.js';
 import { AiRunsService } from '../runs/ai-runs.service.js';
@@ -40,7 +42,9 @@ import {
 import { MilaChatRepository } from './mila-chat.repository.js';
 import {
   CHAT_TOOL_DESCRIPTIONS,
+  changeInput,
   editionInput,
+  type ChangeInput,
   proposalInput,
   type ProposalInput,
 } from './mila-chat.prompt.js';
@@ -73,6 +77,7 @@ export class MilaChatTools {
     private readonly chat: MilaChatRepository,
     private readonly runs: AiRunsService,
     private readonly usage: AiUsageService,
+    private readonly changes: MilaChangesService,
   ) {}
 
   /**
@@ -138,8 +143,28 @@ export class MilaChatTools {
       PROPOSAL_TOOLS.map((name) => [name, propose(name)]),
     ) as Record<ProposalTool, Tool>;
 
+    // The run that keeps this answer's changes, made with the first one (card 152).
+    let holder: Promise<AiRunRow> | undefined;
+    const holderRun = () =>
+      (holder ??= this.changes.createHolder(org, access).then(async (run) => {
+        await this.chat.linkRun(answer, run.id);
+        return run;
+      }));
+
     return {
       ...proposalTools,
+      propose_changes: tool({
+        description: CHAT_TOOL_DESCRIPTIONS.propose_changes,
+        inputSchema: changeInput,
+        execute: async ({ changes }: ChangeInput) => {
+          try {
+            return await this.proposeChanges(org, access, refs, holderRun, changes);
+          } catch (error) {
+            this.logger.warn(`propose_changes failed: ${String(error)}`);
+            return 'Er ging iets mis: er is niets voorgesteld. Zeg dat, en dat het later opnieuw kan.';
+          }
+        },
+      }),
       list_editions: tool({
         description: CHAT_TOOL_DESCRIPTIONS.list_editions,
         inputSchema: z.object({}),
@@ -221,6 +246,86 @@ export class MilaChatTools {
         }),
       }),
     };
+  }
+
+  /**
+   * Proposes Mila's changes, each to one item of the event of the chat (docs/info.md §7.13
+   * "Changing items"). Her refs are mapped back to items: only records a tool returned this turn,
+   * of this event, except suppliers, which belong to the organization. Returns per change what
+   * became of it, for her to tell the organizer.
+   */
+  private async proposeChanges(
+    org: OrgContext,
+    access: EventAccess,
+    refs: RefRegistry,
+    holder: () => Promise<AiRunRow>,
+    changes: ChangeInput['changes'],
+  ): Promise<string> {
+    const eventId = access.event.id;
+    const ownRecord = (ref: string) => {
+      const source = refs.get(ref);
+      if (!source) return undefined;
+      return source.type === 'supplier' || source.eventId === eventId ? source : undefined;
+    };
+    const ctx = { ...(await this.changes.resolveContext(org, access)), ref: ownRecord };
+    const results: string[] = [];
+    for (const change of changes) {
+      const what = change.item ?? change.type ?? 'nieuw item';
+      let itemType: ChangeItemType | undefined;
+      let itemId: string | null = null;
+      if (change.action === 'create') {
+        itemType = change.type;
+      } else {
+        const source = change.item ? refs.get(change.item) : undefined;
+        if (source && ownRecord(source.ref) === undefined) {
+          results.push(`✗ ${what}: dat is van een vorige editie; die pas je niet aan.`);
+          continue;
+        }
+        const type = source?.type as ChangeItemType | undefined;
+        itemType =
+          type && (CHANGE_ITEM_TYPES as readonly string[]).includes(type) ? type : undefined;
+        itemId = source?.id ?? null;
+        if (!source) {
+          results.push(`✗ ${what}: onbekende ref. Lees het item eerst met een tool.`);
+          continue;
+        }
+      }
+      if (!itemType) {
+        results.push(
+          `✗ ${what}: dat soort item kun je niet ${change.action === 'create' ? 'toevoegen' : 'aanpassen'}.`,
+        );
+        continue;
+      }
+      // Each change is saved on its own: one that fails mustn't hide those already proposed.
+      try {
+        const outcome = await this.changes.propose(
+          org,
+          access,
+          holder,
+          {
+            op: change.action,
+            itemType,
+            itemId,
+            fields: change.fields ?? {},
+            reason: change.reason,
+          },
+          ctx,
+        );
+        results.push(
+          outcome.ok ? `✓ Voorgesteld: ${outcome.value}` : `✗ ${what}: ${outcome.error}`,
+        );
+      } catch (error) {
+        this.logger.warn(`propose_changes on ${what} failed: ${String(error)}`);
+        results.push(`✗ ${what}: er ging iets mis; dit is niet voorgesteld.`);
+      }
+    }
+    const made = results.some((line) => line.startsWith('✓'));
+    return [
+      ...results,
+      made
+        ? 'De voorstellen verschijnen onder je antwoord, met knoppen. Zeg kort wat je voorstelde; beschrijf ze niet in detail en verzin er geen.'
+        : 'Er is niets voorgesteld. Leg uit waarom.',
+    ].join('\n');
   }
 
   /**

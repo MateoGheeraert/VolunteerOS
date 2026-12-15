@@ -5,12 +5,20 @@ import { RefRegistry, resolveMarkers } from '../chat/chat-refs.js';
 import { CHAT_LIMITS } from '../chat/chat-rules.js';
 import { formatEditions, type EditionLine } from '../chat/chat-tool-format.js';
 import { PROPOSAL_FEATURES, startOutcomeText } from '../chat/chat-proposals.js';
-import { CHAT_TOOLS, isProposalTool, type ChatSource, type ChatTool } from '../chat/chat.types.js';
+import {
+  CHANGE_TOOL,
+  CHAT_TOOLS,
+  isProposalTool,
+  type ChatSource,
+  type ChatTool,
+} from '../chat/chat.types.js';
 import {
   CHAT_TOOL_DESCRIPTIONS,
   editionInput,
   milaChatSystem,
+  changeInput,
   proposalInput,
+  type ChangeInput,
   type ProposalInput,
 } from '../chat/mila-chat.prompt.js';
 import { generateStructured, type StructuredPrompt } from '../generate-structured.js';
@@ -55,7 +63,14 @@ export interface ChatEvalAnswer {
    * The tools she called, in order, with the edition she asked for, or for a proposal tool the
    * request she passed on.
    */
-  called: { tool: ChatTool; edition: string | undefined; request?: string; only?: boolean }[];
+  called: {
+    tool: ChatTool;
+    edition: string | undefined;
+    request?: string;
+    only?: boolean;
+    /** For propose_changes: what she proposed, each with the id her ref stood for. */
+    changes?: (ChangeInput['changes'][number] & { itemId: string | undefined })[];
+  }[];
 }
 
 /**
@@ -180,27 +195,48 @@ export class EvalHarness {
     const tools = Object.fromEntries(
       CHAT_TOOLS.map((name) => [
         name,
-        isProposalTool(name)
+        name === CHANGE_TOOL
           ? tool({
               description: CHAT_TOOL_DESCRIPTIONS[name],
-              inputSchema: proposalInput,
-              execute: async ({ request, only }: ProposalInput) => {
-                called.push({ tool: name, edition: undefined, request, only });
-                return (
-                  testCase.tools[name]?.(refs, undefined) ??
-                  startOutcomeText('started', PROPOSAL_FEATURES[name])
-                );
+              inputSchema: changeInput,
+              execute: async ({ changes }: ChangeInput) => {
+                called.push({
+                  tool: name,
+                  edition: undefined,
+                  changes: changes.map((change) => ({
+                    ...change,
+                    itemId: change.item ? refs.get(change.item)?.id : undefined,
+                  })),
+                });
+                return [
+                  ...changes.map(
+                    (change) => `✓ Voorgesteld: ${change.item ?? change.type} (${change.action})`,
+                  ),
+                  'De voorstellen verschijnen onder je antwoord, met knoppen. Zeg kort wat je voorstelde.',
+                ].join('\n');
               },
             })
-          : tool({
-              description: CHAT_TOOL_DESCRIPTIONS[name],
-              inputSchema: name === 'list_editions' ? z.object({}) : editionInput,
-              execute: async (input: { edition?: string | undefined }) => {
-                called.push({ tool: name, edition: input.edition });
-                if (name === 'list_editions') return editions;
-                return testCase.tools[name]?.(refs, input.edition) ?? 'Niets gevonden.';
-              },
-            }),
+          : isProposalTool(name)
+            ? tool({
+                description: CHAT_TOOL_DESCRIPTIONS[name],
+                inputSchema: proposalInput,
+                execute: async ({ request, only }: ProposalInput) => {
+                  called.push({ tool: name, edition: undefined, request, only });
+                  return (
+                    testCase.tools[name]?.(refs, undefined) ??
+                    startOutcomeText('started', PROPOSAL_FEATURES[name])
+                  );
+                },
+              })
+            : tool({
+                description: CHAT_TOOL_DESCRIPTIONS[name],
+                inputSchema: name === 'list_editions' ? z.object({}) : editionInput,
+                execute: async (input: { edition?: string | undefined }) => {
+                  called.push({ tool: name, edition: input.edition });
+                  if (name === 'list_editions') return editions;
+                  return testCase.tools[name]?.(refs, input.edition) ?? 'Niets gevonden.';
+                },
+              }),
       ]),
     );
     let cost = 0;

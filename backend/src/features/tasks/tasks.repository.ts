@@ -175,8 +175,12 @@ export class TasksRepository {
   }
 
   /** A live task of the event. */
-  async findTask(eventId: string, taskId: string): Promise<TaskRow | undefined> {
-    const [row] = await this.db
+  async findTask(
+    eventId: string,
+    taskId: string,
+    db: DbExecutor = this.db,
+  ): Promise<TaskRow | undefined> {
+    const [row] = await db
       .select()
       .from(task)
       .where(and(eq(task.id, taskId), eq(task.eventId, eventId), notDeleted(task)))
@@ -341,8 +345,12 @@ export class TasksRepository {
     return declined;
   }
 
-  async isOrganizationMember(organizationId: string, userId: string): Promise<boolean> {
-    const [row] = await this.db
+  async isOrganizationMember(
+    organizationId: string,
+    userId: string,
+    db: DbExecutor = this.db,
+  ): Promise<boolean> {
+    const [row] = await db
       .select({ id: member.id })
       .from(member)
       .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))

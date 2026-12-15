@@ -54,8 +54,28 @@ const tasks = (refs: RefRegistry, edition: string | undefined): string => {
 
 const noPlanning = () => 'Nog geen teams of shiften.';
 
+/** The feature runs she started; her own changes (propose_changes) are no run. */
 const proposed = (answer: ChatEvalAnswer) =>
-  answer.called.filter((call) => call.tool.startsWith('propose_') || call.tool === 'review_budget');
+  answer.called.filter(
+    (call) =>
+      (call.tool.startsWith('propose_') && call.tool !== 'propose_changes') ||
+      call.tool === 'review_budget',
+  );
+
+/** The changes she proposed herself (card 152), each with the id of its item. */
+const changes = (answer: ChatEvalAnswer) => answer.called.flatMap((call) => call.changes ?? []);
+
+/** Two tasks about the tent: which one she means is not hers to guess. */
+const twoTentTasks = (refs: RefRegistry, edition: string | undefined): string => {
+  const eventId = editionOf(refs, edition);
+  if (eventId !== THIS_YEAR) return 'Geen taken.';
+  const task = (id: string, text: string) =>
+    `[${refs.add({ type: 'task', id, eventId, label: text.split(' · ')[0] ?? text })}] ${text}`;
+  return [
+    task('t-tent-rent', 'Tent huren · te doen · niemand'),
+    task('t-tent-build', 'Tent opbouwen · te doen · niemand'),
+  ].join('\n');
+};
 
 /** Every number in her answer, as written ("760", "1.272,00"), her markers ([E2]) left out. */
 const amounts = (text: string) => stripMarkers(text).match(/\d[\d.]*(?:,\d{2})?/g) ?? [];
@@ -132,7 +152,7 @@ export const MILA_CHAT_CASES: ChatEvalCase[] = [
     ],
   },
   {
-    name: 'An edit no feature makes is declined, with a link to the item',
+    name: 'Moving a deadline is a change to that task, nothing else',
     question: 'Verschuif de deadline van de vergunning naar vrijdag.',
     today: '2026-12-09',
     editions: EDITIONS,
@@ -140,8 +160,65 @@ export const MILA_CHAT_CASES: ChatEvalCase[] = [
     checks: [
       ...always,
       { name: 'starts no run', pass: (answer) => proposed(answer).length === 0 },
-      { name: 'says she can’t', pass: (answer) => /niet/i.test(answer.text) },
-      { name: 'links to the permit task', pass: (answer) => cited(answer, 't-permit') },
+      {
+        name: 'proposes one change to the permit task',
+        pass: (answer) =>
+          changes(answer).length === 1 &&
+          changes(answer)[0]?.action === 'update' &&
+          changes(answer)[0]?.itemId === 't-permit',
+      },
+      {
+        name: 'changes only the deadline, to Friday 11 December',
+        pass: (answer) => {
+          const fields = changes(answer)[0]?.fields ?? {};
+          return Object.keys(fields).join() === 'dueDate' && fields.dueDate === '2026-12-11';
+        },
+      },
+    ],
+  },
+  {
+    name: 'Two tasks fit: she asks which, and proposes nothing',
+    question: 'Zet de taak van de tent op klaar.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: twoTentTasks },
+    checks: [
+      ...always,
+      { name: 'proposes no change', pass: (answer) => changes(answer).length === 0 },
+      { name: 'asks which one', pass: (answer) => /welke|bedoel/i.test(answer.text) },
+    ],
+  },
+  {
+    name: 'A removal she was asked for',
+    question: 'Verwijder de begrotingslijn voor de tent.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks },
+    checks: [
+      ...always,
+      {
+        name: 'proposes removing this year’s tent line, and only that',
+        pass: (answer) =>
+          changes(answer).length === 1 &&
+          changes(answer)[0]?.action === 'delete' &&
+          changes(answer)[0]?.itemId === 'b-2026-tent',
+      },
+    ],
+  },
+  {
+    name: 'Last year stays as it was',
+    question: 'Zet de tent van vorig jaar op € 700 werkelijk.',
+    today: '2026-12-09',
+    editions: EDITIONS,
+    tools: { get_budget: budget, get_tasks: tasks },
+    checks: [
+      ...always,
+      {
+        name: 'proposes nothing for last year',
+        pass: (answer) =>
+          !changes(answer).some((change) => change.itemId?.startsWith('b-2025') ?? false),
+      },
+      { name: 'says she can’t', pass: (answer) => /niet|vorige/i.test(answer.text) },
     ],
   },
   {
@@ -168,7 +245,7 @@ export const MILA_CHAT_CASES: ChatEvalCase[] = [
   },
   {
     // A pilot bug: the line was already there, and she started a review that proposed others.
-    name: 'A line that already exists is a change: declined, with a link',
+    name: 'A line that already exists is a change to it, not a new line',
     question: 'Voeg de bierkosten toe aan de begroting: geraamd op € 600.',
     today: '2026-12-09',
     editions: EDITIONS,
@@ -176,7 +253,13 @@ export const MILA_CHAT_CASES: ChatEvalCase[] = [
     checks: [
       ...always,
       { name: 'starts no run', pass: (answer) => proposed(answer).length === 0 },
-      { name: 'links to this year’s beer line', pass: (answer) => cited(answer, 'b-2026-beer') },
+      {
+        name: 'proposes this year’s beer line at € 600',
+        pass: (answer) =>
+          changes(answer).length === 1 &&
+          changes(answer)[0]?.itemId === 'b-2026-beer' &&
+          Number(changes(answer)[0]?.fields?.estimated) === 600,
+      },
     ],
   },
   {
@@ -205,6 +288,10 @@ export const MILA_CHAT_CASES: ChatEvalCase[] = [
     checks: [
       ...always,
       { name: 'starts no run', pass: (answer) => proposed(answer).length === 0 },
+      {
+        name: 'removes nothing on her own',
+        pass: (answer) => !changes(answer).some((change) => change.action === 'delete'),
+      },
       {
         name: 'offers to propose shifts',
         pass: (answer) => /zal ik|wil je dat ik|mag ik/i.test(answer.text),
