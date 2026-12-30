@@ -111,17 +111,16 @@ export class PlanningService {
   // ── Teams ────────────────────────────────────────────────────────────────────────────────────
 
   async createTeam(org: OrgContext, event: EventRow, input: CreateTeamInput): Promise<TeamDto> {
-    const row = await this.db.transaction(async (tx) => {
-      const created = await this.createTeamInTransaction(tx, org, event, input);
-      await this.closeStaleCards(tx, event.id);
-      return created;
-    });
+    const row = await this.db.transaction((tx) =>
+      this.createTeamInTransaction(tx, org, event, input),
+    );
     return toTeamDto(row);
   }
 
   /**
    * Creates a team in the caller's transaction (accepting Mila's team card creates its shifts in
-   * the same one). `scope` may carry the AI suggestion as the change's source.
+   * the same one), and closes Mila's planning cards the change made stale: a team card with the
+   * same name. `scope` may carry the AI suggestion as the change's source.
    */
   async createTeamInTransaction(
     tx: Transaction,
@@ -146,6 +145,7 @@ export class PlanningService {
       eventId: event.id,
       values: TEAM_LOGGED_VALUES,
     });
+    await this.closeStaleCards(tx, event.id);
     return created;
   }
 

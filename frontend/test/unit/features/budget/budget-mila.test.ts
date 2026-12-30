@@ -13,6 +13,8 @@ const BAR = 'b5b1c1d0-0000-4000-8000-0000000000aa';
 const GONE = 'b5b1c1d0-0000-4000-8000-0000000000bb';
 const SUPPLIER = 'b5b1c1d0-0000-4000-8000-0000000000cc';
 const TASK = 'b5b1c1d0-0000-4000-8000-0000000000dd';
+/** Her supplier and task can both still be picked. */
+const ALL = { supplierIds: new Set([SUPPLIER]), taskIds: new Set([TASK]) };
 
 const suggestion = (
   payload: Partial<BudgetLineSuggestion['payload']> = {},
@@ -52,7 +54,7 @@ const suggestion = (
 
 describe("Mila's budget lines", () => {
   it('fill in the form with her estimate only, and labels that still exist', () => {
-    const values = budgetLineToForm(suggestion(), [{ id: BAR }]);
+    const values = budgetLineToForm(suggestion(), [{ id: BAR }], ALL);
     expect(values).toEqual({
       type: 'expense',
       title: 'Glühwein en drank',
@@ -73,6 +75,7 @@ describe("Mila's budget lines", () => {
     const values = budgetLineToForm(
       suggestion({ estimate: null, supplier: null, task: null, labelIds: [] }),
       [],
+      ALL,
     );
     expect(values).toMatchObject({ estimated: '', supplierId: '', taskId: '' });
     // The form asks for an amount before it can be added.
@@ -80,7 +83,7 @@ describe("Mila's budget lines", () => {
   });
 
   it('can be added as proposed only with an amount', () => {
-    expect(budgetLineAsIsItem(suggestion(), [{ id: BAR }])).toEqual({
+    expect(budgetLineAsIsItem(suggestion(), [{ id: BAR }], ALL)).toEqual({
       suggestionId: 'b5b1c1d0-0000-4000-8000-000000000001',
       entry: {
         type: 'expense',
@@ -92,7 +95,7 @@ describe("Mila's budget lines", () => {
         taskId: TASK,
       },
     });
-    expect(budgetLineAsIsItem(suggestion({ estimate: null }), [])).toBeNull();
+    expect(budgetLineAsIsItem(suggestion({ estimate: null }), [], ALL)).toBeNull();
   });
 
   it('carry the amounts the organizer wrote, the actual one too', () => {
@@ -101,14 +104,14 @@ describe("Mila's budget lines", () => {
       estimate: { basis: 'request', cents: 850_000 },
       actualCents: 930_000,
     });
-    expect(budgetLineAsIsItem(written, [])?.entry).toMatchObject({
+    expect(budgetLineAsIsItem(written, [], ALL)?.entry).toMatchObject({
       estimatedCents: 850_000,
       actualCents: 930_000,
     });
-    expect(budgetLineToForm(written, [])).toMatchObject({ estimated: '8500', actual: '9300' });
+    expect(budgetLineToForm(written, [], ALL)).toMatchObject({ estimated: '8500', actual: '9300' });
     // Only an actual amount: still added as proposed.
     const onlyActual = suggestion({ origin: 'request', estimate: null, actualCents: 930_000 });
-    expect(budgetLineAsIsItem(onlyActual, [])?.entry).toMatchObject({
+    expect(budgetLineAsIsItem(onlyActual, [], ALL)?.entry).toMatchObject({
       estimatedCents: null,
       actualCents: 930_000,
     });

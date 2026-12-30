@@ -162,6 +162,29 @@ describe('tasks', () => {
     expect(await logOf('task', created.id)).toHaveLength(2);
   });
 
+  it('replaces the labels, logged as ids, and the task counts as updated', async () => {
+    const bar = await createLabel('Bar');
+    const catering = await createLabel('Catering');
+    const created = (await createTask(admin, { labelIds: [bar.id] })) as unknown as {
+      id: string;
+      updatedAt: string;
+    };
+
+    const res = await admin.patch(`${tasksUrl()}/${created.id}`, {
+      labelIds: [catering.id, catering.id],
+    });
+    expect(res.body.labelIds).toEqual([catering.id]);
+    // Labels live in their own table, but the task still counts as updated.
+    expect(res.body.updatedAt > created.updatedAt).toBe(true);
+    const [entry] = (await logOf('task', created.id)).slice(-1);
+    expect(entry!.changes).toEqual({ labelIds: { from: [bar.id], to: [catering.id] } });
+
+    // The same labels again: nothing changes, nothing is logged.
+    const again = await admin.patch(`${tasksUrl()}/${created.id}`, { labelIds: [catering.id] });
+    expect(again.body.updatedAt).toBe(res.body.updatedAt);
+    expect(await logOf('task', created.id)).toHaveLength(2);
+  });
+
   it('soft-deletes a task and logs it', async () => {
     const created = await createTask(admin);
     expect((await admin.delete(`${tasksUrl()}/${created.id}`)).status).toBe(204);

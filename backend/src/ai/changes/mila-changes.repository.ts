@@ -7,7 +7,6 @@ import {
   aiSuggestion,
   assignment,
   budgetEntry,
-  budgetEntryLabelLink,
   budgetEntryUpload,
   event,
   eventUpload,
@@ -16,7 +15,6 @@ import {
   shift,
   supplier,
   task,
-  taskLabelLink,
   taskUpload,
   team,
   upload,
@@ -24,6 +22,7 @@ import {
 } from '../../db/schema/index.js';
 import type { PgSelect, PgTable } from 'drizzle-orm/pg-core';
 import { notDeleted } from '../../db/soft-delete.js';
+import { labelIdsOf, labelUsage } from '../../features/labels/label-links.js';
 import type { ChangeItemType, ChangeValue } from './change-fields.js';
 import type { NameContext } from './change-rules.js';
 
@@ -40,7 +39,6 @@ export interface ChangeScope {
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
-const sorted = (ids: string[]) => [...ids].sort();
 
 const shortDay = new Intl.DateTimeFormat('nl-BE', {
   weekday: 'short',
@@ -112,11 +110,7 @@ export class MilaChangesRepository {
             .$dynamic(),
         );
         if (!row) return undefined;
-        const links = await db
-          .select({ labelId: taskLabelLink.labelId })
-          .from(taskLabelLink)
-          .innerJoin(label, eq(label.id, taskLabelLink.labelId))
-          .where(and(eq(taskLabelLink.taskId, id), notDeleted(label)));
+        const labelIds = await labelIdsOf(db, 'task', id);
         return {
           name: row.title,
           values: {
@@ -130,7 +124,7 @@ export class MilaChangesRepository {
               : row.assigneeName
                 ? `name:${row.assigneeName}`
                 : null,
-            labelIds: sorted(links.map((link) => link.labelId)),
+            labelIds,
           },
         };
       }
@@ -149,11 +143,7 @@ export class MilaChangesRepository {
             .$dynamic(),
         );
         if (!row) return undefined;
-        const links = await db
-          .select({ labelId: budgetEntryLabelLink.labelId })
-          .from(budgetEntryLabelLink)
-          .innerJoin(label, eq(label.id, budgetEntryLabelLink.labelId))
-          .where(and(eq(budgetEntryLabelLink.budgetEntryId, id), notDeleted(label)));
+        const labelIds = await labelIdsOf(db, 'budget_entry', id);
         return {
           name: row.title,
           values: {
@@ -164,7 +154,7 @@ export class MilaChangesRepository {
             notes: row.notes,
             taskId: row.taskId,
             supplierId: row.supplierId,
-            labelIds: sorted(links.map((link) => link.labelId)),
+            labelIds,
           },
         };
       }
@@ -425,18 +415,9 @@ export class MilaChangesRepository {
         return notes;
       }
       case 'label': {
-        const [tasks] = await this.db
-          .select({ n: count() })
-          .from(taskLabelLink)
-          .innerJoin(task, eq(task.id, taskLabelLink.taskId))
-          .where(and(eq(taskLabelLink.labelId, id), notDeleted(task)));
-        const [lines] = await this.db
-          .select({ n: count() })
-          .from(budgetEntryLabelLink)
-          .innerJoin(budgetEntry, eq(budgetEntry.id, budgetEntryLabelLink.budgetEntryId))
-          .where(and(eq(budgetEntryLabelLink.labelId, id), notDeleted(budgetEntry)));
+        const usage = await labelUsage(this.db, id);
         say(
-          (tasks?.n ?? 0) + (lines?.n ?? 0),
+          usage.tasks + usage.budgetEntries,
           '1 item verliest dit label',
           '# items verliezen dit label',
         );

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { recordActivity } from '../../activity/activity-log.js';
 import type { EventAccess } from '../../authz/event-access.service.js';
@@ -7,6 +7,7 @@ import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { LabelRow } from '../../db/schema/index.js';
 import { rethrowUnique } from '../../db/unique-violation.js';
 import { assertWritable } from '../events/event-status.js';
+import { labelUsage, unlinkLabel } from './label-links.js';
 import { LabelsRepository } from './labels.repository.js';
 import type {
   CreateLabelInput,
@@ -101,7 +102,7 @@ export class LabelsService {
   /** What carries the label, so the app can say what deleting it touches. */
   async usage(access: EventAccess, labelId: string): Promise<LabelUsageDto> {
     await this.find(access.event.id, labelId);
-    return this.labels.usage(labelId);
+    return labelUsage(this.db, labelId);
   }
 
   async remove(org: OrgContext, access: EventAccess, labelId: string): Promise<void> {
@@ -121,7 +122,7 @@ export class LabelsService {
     const eventId = access.event.id;
     assertWritable(access.event);
     await this.find(eventId, labelId, tx);
-    await this.labels.unlinkEverywhere(tx, labelId);
+    await unlinkLabel(tx, labelId);
     const row = await this.labels.update(tx, labelId, { deletedAt: new Date() });
     await recordActivity(tx, org, {
       action: 'deleted',
@@ -130,20 +131,6 @@ export class LabelsService {
       eventId,
     });
     return row;
-  }
-
-  /** The distinct, sorted label ids, after checking they are live labels of the event. */
-  async assertLabels(
-    eventId: string,
-    labelIds: string[],
-    /** The caller's transaction, when it may have created one of the labels. */
-    db?: DbExecutor,
-  ): Promise<string[]> {
-    const unique = [...new Set(labelIds)].sort();
-    if ((await this.labels.count(eventId, unique, db)) !== unique.length) {
-      throw new BadRequestException('labelIds: unknown label');
-    }
-    return unique;
   }
 
   private async find(

@@ -14,6 +14,7 @@ import type { TaskAssignmentRequestRow, TaskRow } from '../../db/schema/index.js
 import { rethrowUnique } from '../../db/unique-violation.js';
 import { assertWritable } from '../events/event-status.js';
 import { BudgetService } from '../budget/budget.service.js';
+import { labelIdsOf, replaceLabels } from '../labels/label-links.js';
 import { LabelsService } from '../labels/labels.service.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { canSeeTask, isUnassigned, memberUpdateError } from './task-rules.js';
@@ -113,7 +114,6 @@ export class TasksService {
     const eventId = access.event.id;
     assertWritable(access.event);
     if (input.assigneeUserId) await this.assertMember(org, input.assigneeUserId);
-    const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? [], tx);
 
     const row = await this.tasks.insertTask(tx, eventId, org.userId, {
       title: input.title,
@@ -124,11 +124,11 @@ export class TasksService {
       assigneeUserId: input.assigneeUserId ?? null,
       assigneeName: input.assigneeName ?? null,
     });
-    await this.tasks.setLabels(tx, row.id, labelIds);
+    const labels = await replaceLabels(tx, eventId, 'task', row.id, input.labelIds ?? []);
     await recordActivity(tx, org, {
       action: 'created',
       entityType: 'task',
-      entity: { ...row, labelIds },
+      entity: { ...row, labelIds: labels.after },
       before: null,
       eventId,
       values: TASK_LOGGED_VALUES,
@@ -176,12 +176,9 @@ export class TasksService {
     if (patch.assigneeUserId && patch.assigneeUserId !== current.assigneeUserId) {
       await this.assertMember(org, patch.assigneeUserId, tx);
     }
-    const labelIds = newLabelIds && (await this.labels.assertLabels(eventId, newLabelIds, tx));
-
-    const beforeLabels = await this.tasks.labelIdsOf(tx, taskId);
     const row =
       Object.keys(patch).length > 0 ? await this.tasks.updateTask(tx, taskId, patch) : current;
-    if (labelIds) await this.tasks.setLabels(tx, taskId, labelIds);
+    const labels = await replaceLabels(tx, eventId, 'task', taskId, newLabelIds);
     // A task given to someone no longer takes requests.
     if (isUnassigned(current) && !isUnassigned(row)) {
       await this.declineRequests(tx, org, eventId, taskId);
@@ -189,8 +186,8 @@ export class TasksService {
     await recordActivity(tx, org, {
       action: 'updated',
       entityType: 'task',
-      entity: { ...row, labelIds: labelIds ?? beforeLabels } satisfies LoggedTask,
-      before: { ...current, labelIds: beforeLabels },
+      entity: { ...row, labelIds: labels.after } satisfies LoggedTask,
+      before: { ...current, labelIds: labels.before },
       eventId,
       values: TASK_LOGGED_VALUES,
     });
@@ -286,7 +283,7 @@ export class TasksService {
       await this.decide(tx, org, eventId, request, 'approved');
       const row = await this.tasks.assignIfUnassigned(tx, taskId, request.userId);
       if (!row) throw new ConflictException('The task is already assigned');
-      const labelIds = await this.tasks.labelIdsOf(tx, taskId);
+      const labelIds = await labelIdsOf(tx, 'task', taskId);
       await recordActivity(tx, org, {
         action: 'updated',
         entityType: 'task',

@@ -6,6 +6,8 @@ import { MilaChat } from '@/features/mila-chat/mila-chat';
 import { getMilaConversation, getMilaState, listMilaConversations } from '@/server/ai/queries';
 import { getEvent } from '@/server/events/queries';
 import { listLabels } from '@/server/labels/queries';
+import { listSuppliers } from '@/server/suppliers/queries';
+import { listTasks } from '@/server/tasks/queries';
 
 export const metadata: Metadata = { title: 'Mila' };
 
@@ -34,10 +36,12 @@ async function EventMila({
   const mila = await getMilaState(eventId);
   if (!mila) notFound();
 
-  const [conversations, event, labels] = await Promise.all([
+  const [conversations, event, labels, suppliers, tasks] = await Promise.all([
     listMilaConversations(eventId),
     getEvent(eventId),
     listLabels(eventId),
+    listSuppliers(),
+    listTasks(eventId),
   ]);
   // A deleted or unknown conversation starts a new one rather than a 404.
   const open = conversations.find((conversation) => conversation.id === gesprek);
@@ -53,6 +57,13 @@ async function EventMila({
       conversations={conversations}
       current={current}
       labels={labels}
+      // As on the budget page: what a budget line she proposes may still link to.
+      suppliers={suppliers.map((supplier) => ({
+        id: supplier.id,
+        name: supplier.name,
+        archived: supplier.archivedAt !== null,
+      }))}
+      tasks={tasks.map((task) => ({ id: task.id }))}
     />
   );
 }

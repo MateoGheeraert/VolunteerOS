@@ -6,7 +6,7 @@ import type { OrgContext } from '../../authz/org-context.js';
 import type { Database, DbExecutor, Transaction } from '../../db/database.js';
 import type { BudgetEntryRow } from '../../db/schema/index.js';
 import { assertWritable } from '../events/event-status.js';
-import { LabelsService } from '../labels/labels.service.js';
+import { replaceLabels } from '../labels/label-links.js';
 import { SuppliersService } from '../suppliers/suppliers.service.js';
 import { canSeeTask, type TaskViewer } from '../tasks/task-rules.js';
 import { UploadsService } from '../uploads/uploads.service.js';
@@ -49,7 +49,6 @@ export class BudgetService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly budget: BudgetRepository,
-    private readonly labels: LabelsService,
     private readonly uploads: UploadsService,
     private readonly suppliers: SuppliersService,
   ) {}
@@ -87,8 +86,6 @@ export class BudgetService {
     if (input.supplierId) {
       await this.suppliers.assertPickable(org.organizationId, input.supplierId, tx);
     }
-    const labelIds = await this.labels.assertLabels(eventId, input.labelIds ?? [], tx);
-
     const row = await this.budget.insert(tx, eventId, org.userId, {
       type: input.type,
       title: input.title,
@@ -98,11 +95,11 @@ export class BudgetService {
       taskId: input.taskId ?? null,
       supplierId: input.supplierId ?? null,
     });
-    await this.budget.setLabels(tx, row.id, labelIds);
+    const labels = await replaceLabels(tx, eventId, 'budget_entry', row.id, input.labelIds ?? []);
     await recordActivity(tx, org, {
       action: 'created',
       entityType: 'budget_entry',
-      entity: { ...row, labelIds } satisfies LoggedEntry,
+      entity: { ...row, labelIds: labels.after } satisfies LoggedEntry,
       before: null,
       eventId,
       values: ENTRY_LOGGED_VALUES,
@@ -147,21 +144,14 @@ export class BudgetService {
     if (patch.supplierId && patch.supplierId !== current.supplierId) {
       await this.suppliers.assertPickable(org.organizationId, patch.supplierId, tx);
     }
-    const labelIds = newLabelIds && (await this.labels.assertLabels(eventId, newLabelIds, tx));
-
-    const beforeLabels = await this.budget.labelIdsOf(tx, entryId);
-    const labelsChanged = labelIds !== undefined && labelIds.join() !== beforeLabels.join();
-    let row = current;
-    if (Object.keys(patch).length > 0) row = await this.budget.update(tx, entryId, patch);
-    // Labels live in their own table: a labels-only change still marks the entry as updated,
-    // so clients see that it changed.
-    else if (labelsChanged) row = await this.budget.touch(tx, entryId);
-    if (labelIds) await this.budget.setLabels(tx, entryId, labelIds);
+    const row =
+      Object.keys(patch).length > 0 ? await this.budget.update(tx, entryId, patch) : current;
+    const labels = await replaceLabels(tx, eventId, 'budget_entry', entryId, newLabelIds);
     await recordActivity(tx, org, {
       action: 'updated',
       entityType: 'budget_entry',
-      entity: { ...row, labelIds: labelIds ?? beforeLabels } satisfies LoggedEntry,
-      before: { ...current, labelIds: beforeLabels },
+      entity: { ...row, labelIds: labels.after } satisfies LoggedEntry,
+      before: { ...current, labelIds: labels.before },
       eventId,
       values: ENTRY_LOGGED_VALUES,
     });
@@ -228,7 +218,6 @@ export class BudgetService {
   ): Promise<BudgetEntryRow> {
     const eventId = access.event.id;
     assertWritable(access.event);
-    const labelIds = await this.labels.assertLabels(eventId, input.labelIds, tx);
     const row = await this.budget.insert(tx, eventId, org.userId, {
       type: 'expense',
       title: input.title,
@@ -238,11 +227,11 @@ export class BudgetService {
       taskId: input.taskId,
       supplierId: null,
     });
-    await this.budget.setLabels(tx, row.id, labelIds);
+    const labels = await replaceLabels(tx, eventId, 'budget_entry', row.id, input.labelIds);
     await recordActivity(tx, org, {
       action: 'created',
       entityType: 'budget_entry',
-      entity: { ...row, labelIds } satisfies LoggedEntry,
+      entity: { ...row, labelIds: labels.after } satisfies LoggedEntry,
       before: null,
       eventId,
       values: ENTRY_LOGGED_VALUES,

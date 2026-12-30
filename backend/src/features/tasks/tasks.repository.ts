@@ -1,15 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, count, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database, DbExecutor } from '../../db/database.js';
 import {
   event,
   member,
   task,
-  label,
   taskAssignmentRequest,
-  taskLabelLink,
   user,
   type EventRow,
   type TaskAssignmentRequestRow,
@@ -17,6 +15,7 @@ import {
   type TaskRow,
 } from '../../db/schema/index.js';
 import { notDeleted } from '../../db/soft-delete.js';
+import { labelIdsByItem } from '../labels/label-links.js';
 
 /** A task with the names of the people it refers to, and whether they are still members. */
 export interface TaskView {
@@ -41,9 +40,9 @@ const creatorUser = alias(user, 'creator_user');
 const creatorMember = alias(member, 'creator_member');
 
 /**
- * Data access for tasks, their label links and assignment requests. Reads take the organization and
- * join the event, so they can never reach another tenant's rows; writes take an already
- * authorized event or task. Reads skip soft-deleted rows.
+ * Data access for tasks and their assignment requests (label links: `labels/label-links.ts`).
+ * Reads take the organization and join the event, so they can never reach another tenant's rows;
+ * writes take an already authorized event or task. Reads skip soft-deleted rows.
  */
 @Injectable()
 export class TasksRepository {
@@ -122,7 +121,7 @@ export class TasksRepository {
 
     const taskIds = rows.map((row) => row.task.id);
     const [links, requests] = await Promise.all([
-      this.labelLinks(taskIds),
+      labelIdsByItem(this.db, 'task', taskIds),
       this.pendingRequests(taskIds, options.requestsOf),
     ]);
     return rows.map((row) => ({
@@ -132,23 +131,11 @@ export class TasksRepository {
       assigneeActive: row.assigneeMemberId !== null,
       creatorName: row.creatorName,
       creatorActive: row.creatorMemberId !== null,
-      labelIds: links.filter((l) => l.taskId === row.task.id).map((l) => l.labelId),
+      labelIds: links.get(row.task.id) ?? [],
       pendingRequests: requests
         .filter((r) => r.taskId === row.task.id)
         .map(({ id, userId, name, createdAt }) => ({ id, userId, name, createdAt })),
     }));
-  }
-
-  private labelLinks(taskIds: string[]) {
-    if (taskIds.length === 0) return Promise.resolve([]);
-    return this.db
-      .select({ taskId: taskLabelLink.taskId, labelId: taskLabelLink.labelId })
-      .from(taskLabelLink)
-      .innerJoin(label, eq(label.id, taskLabelLink.labelId))
-      .where(
-        and(inArray(taskLabelLink.taskId, taskIds), notDeleted(taskLabelLink), notDeleted(label)),
-      )
-      .orderBy(asc(label.name));
   }
 
   private pendingRequests(taskIds: string[], userId?: string) {
@@ -212,38 +199,6 @@ export class TasksRepository {
       .where(and(eq(task.id, taskId), notDeleted(task)))
       .returning();
     return updated!;
-  }
-
-  /** The task's live label ids, sorted so they compare as a set. */
-  async labelIdsOf(db: DbExecutor, taskId: string): Promise<string[]> {
-    const rows = await db
-      .select({ labelId: taskLabelLink.labelId })
-      .from(taskLabelLink)
-      .innerJoin(label, eq(label.id, taskLabelLink.labelId))
-      .where(and(eq(taskLabelLink.taskId, taskId), notDeleted(taskLabelLink), notDeleted(label)));
-    return rows.map((row) => row.labelId).sort();
-  }
-
-  /** Makes `labelIds` the task's labels: unlinks the others, links the missing ones. */
-  async setLabels(tx: DbExecutor, taskId: string, labelIds: string[]): Promise<void> {
-    await tx
-      .update(taskLabelLink)
-      .set({ deletedAt: new Date() })
-      .where(
-        and(
-          eq(taskLabelLink.taskId, taskId),
-          notDeleted(taskLabelLink),
-          labelIds.length > 0 ? notInArray(taskLabelLink.labelId, labelIds) : undefined,
-        ),
-      );
-    if (labelIds.length === 0) return;
-    await tx
-      .insert(taskLabelLink)
-      .values(labelIds.map((labelId) => ({ taskId, labelId })))
-      .onConflictDoNothing({
-        target: [taskLabelLink.taskId, taskLabelLink.labelId],
-        where: sql`${taskLabelLink.deletedAt} is null`,
-      });
   }
 
   async findPendingRequest(
