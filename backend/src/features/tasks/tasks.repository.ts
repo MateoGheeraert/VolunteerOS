@@ -40,9 +40,9 @@ const creatorUser = alias(user, 'creator_user');
 const creatorMember = alias(member, 'creator_member');
 
 /**
- * Data access for tasks and their assignment requests (label links: `labels/label-links.ts`). Reads take the organization and
- * join the event, so they can never reach another tenant's rows; writes take an already
- * authorized event or task. Reads skip soft-deleted rows.
+ * Data access for tasks and their assignment requests (label links: `labels/label-links.ts`).
+ * Reads take the organization and join the event, so they can never reach another tenant's rows;
+ * writes take an already authorized event or task. Reads skip soft-deleted rows.
  */
 @Injectable()
 export class TasksRepository {

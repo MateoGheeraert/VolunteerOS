@@ -246,6 +246,29 @@ describe('propose_changes', () => {
     expect(await ok(accept(block.proposals[0]!.id), 200)).toEqual({ outcome: 'applied' });
   });
 
+  it('counts only the items that still carry a label she removes', async () => {
+    const bar = await ok<{ id: string }>(
+      admin.post(`/api/events/${eventId}/labels`, { name: 'Bar', color: 'blue' }),
+      201,
+    );
+    for (const item of [`tasks/${taskId}`, `budget-entries/${entryId}`]) {
+      await ok(admin.patch(`/api/events/${eventId}/${item}`, { labelIds: [bar.id] }), 200);
+    }
+    // Taken off the budget line again: only the task still has it.
+    await ok(
+      admin.patch(`/api/events/${eventId}/budget-entries/${entryId}`, { labelIds: [] }),
+      200,
+    );
+
+    const { block } = await proposeChanges([
+      { action: 'delete', item: 'K1', reason: 'Je vroeg het.' },
+    ]);
+
+    expect(block.proposals.map((p) => p.payload)).toMatchObject([
+      { op: 'delete', itemId: bar.id, notes: ['1 item verliest dit label'] },
+    ]);
+  });
+
   it('keeps one proposal when she asks for the same change twice in one answer', async () => {
     const { block } = await proposeChanges([
       { action: 'update', item: 'T1', fields: { dueDate: '2030-01-17' }, reason: '' },

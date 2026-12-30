@@ -603,6 +603,39 @@ describe('the review', () => {
     });
   });
 
+  it('closes the open team card whose name an added team took', async () => {
+    const { runId, review } = await readEverything();
+    await t.db.insert(aiSuggestion).values({
+      organizationId: orgId,
+      eventId,
+      runId,
+      kind: 'team_suggestion',
+      dedupKey: 'team:bar',
+      title: 'Bar',
+      explanation: 'Nodig.',
+      payload: {
+        name: 'Bar',
+        description: null,
+        defaultMeetingPoint: null,
+        shifts: [
+          { startsAt: '2030-12-14T13:00:00.000Z', endsAt: '2030-12-14T17:00:00.000Z', capacity: 2 },
+        ],
+      },
+    });
+
+    const res = await admin.post(url('/finish'), {
+      runId,
+      accepted: idsOf(review.proposals, 'Bar'),
+    });
+
+    expect(res.body).toEqual({ added: 1, skipped: 0 });
+    const [card] = await t.db
+      .select()
+      .from(aiSuggestion)
+      .where(eq(aiSuggestion.kind, 'team_suggestion'));
+    expect(card?.status).toBe('dismissed_stale');
+  });
+
   it('cuts a build-up shift to the hours the event has, when the build-up is switched off', async () => {
     const { runId, review } = await readEverything();
     const res = await admin.post(url('/finish'), {

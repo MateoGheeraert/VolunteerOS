@@ -14,7 +14,8 @@ import { notDeleted } from '../../db/soft-delete.js';
 /**
  * Which items carry an event's labels, in one place: tasks (`task_label_link`) and budget entries
  * (`budget_entry_label_link`). A link is soft-deleted when its label is taken off, so every read
- * here skips removed links and deleted labels. Callers never touch the link tables.
+ * here skips removed links and deleted labels. Every write goes through here; a query elsewhere
+ * that joins the link tables itself (promotion, the budget review) must skip them too.
  */
 export type LabelledKind = 'task' | 'budget_entry';
 

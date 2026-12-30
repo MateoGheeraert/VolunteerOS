@@ -29,8 +29,8 @@ export type BudgetEntryValues = Pick<
 >;
 
 /**
- * Data access for budget entries (label links: `labels/label-links.ts`). Callers pass an already authorized
- * event. Reads skip soft-deleted rows.
+ * Data access for budget entries (label links: `labels/label-links.ts`). Callers pass an already
+ * authorized event. Reads skip soft-deleted rows.
  */
 @Injectable()
 export class BudgetRepository {

@@ -49,6 +49,7 @@ import {
 import { useAiLive } from '@/features/ai/use-ai-live';
 import { pickableNow, type PickableNow } from '@/features/budget/mila/schemas';
 import { useConfirm } from '@/features/planning/confirm-dialog';
+import type { PickableSupplier } from '@/features/suppliers/supplier-picker';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { deleteMilaConversation } from '@/server/ai/actions';
@@ -60,7 +61,6 @@ import {
   toChatMessages,
   type MilaUIMessage,
 } from './chat-view';
-import type { PickableSupplier } from '@/features/suppliers/supplier-picker';
 import { ProposalBlock } from './proposal-block';
 
 const STARTERS = ['missing', 'budget', 'lastYear'] as const;
@@ -93,7 +93,7 @@ export function MilaChat({
   current: MilaConversationDetail | null;
   /** The event's labels, for the budget lines she proposes. */
   labels: Label[];
-  /** The organization's suppliers and the event's tasks: a budget line she proposes may name ones gone since. */
+  /** What a budget line she proposes may still link to: suppliers and tasks can be gone since. */
   suppliers: PickableSupplier[];
   tasks: { id: string }[];
 }) {
